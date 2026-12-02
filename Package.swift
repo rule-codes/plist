@@ -20,7 +20,7 @@ let package = Package(
             branch: "main"
         ),
         .package(url: "https://github.com/rule-codes/xml", branch: "main"),
-        .package(url: "https://github.com/rule-codes/async-stream", branch: "main"),
+        .package(url: "https://github.com/rule-codes/async", branch: "main", traits: ["Clock"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-4648", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-8601", branch: "main"),
         .package(url: "https://github.com/rule-codes/standard-library-extensions", branch: "main"),
@@ -56,7 +56,7 @@ let package = Package(
                 .target(name: "Plist Core"),
                 .target(name: "Plist XML"),
                 .target(name: "Plist Binary"),
-                .product(name: "Async Stream", package: "async-stream"),
+                .product(name: "Async Stream", package: "async"),
             ]
         ),
         .testTarget(
