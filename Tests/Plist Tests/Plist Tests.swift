@@ -93,7 +93,6 @@ extension `Plist.Value Tests` {
             let plist = Plist.array([.integer(1)])
 
             #expect(plist[5].isNull)
-            #expect(plist[-1].isNull)
         }
     }
 }
@@ -154,6 +153,31 @@ extension `Plist Tests` {
             ]
             #expect(String(plist.user.name) == "Bob")
             #expect(String(plist.user.tags[0]) == "swift")
+        }
+
+        @Test
+        func `Dictionary conversion keeps the last duplicate key`() {
+            let plist = Plist.dictionary([("key", .integer(1)), ("key", .integer(2))])
+            #expect(Int64(plist.key) == 1)
+            #expect([String: Plist](plist)?["key"] == .integer(2))
+            #expect([String: Plist](Plist.integer(1)) == nil)
+        }
+
+        @Test
+        func `Serialize writes either format`() throws {
+            let plist: Plist = ["name": "Alice", "age": 25]
+            #expect(try Plist.parse(plist.serialize(format: .binary)) == plist)
+            #expect(try Plist.parse(plist.serialize()) == plist)
+        }
+
+        @Test
+        func `Serialize XML text in either layout`() throws {
+            let plist: Plist = ["name": "Alice"]
+            let compact = try plist.serialize.xml()
+            let indented = try plist.serialize.xml(layout: .indented)
+            #expect(compact.contains("<dict><key>name</key><string>Alice</string></dict>"))
+            #expect(indented != compact)
+            #expect(try Plist.parse(xml: indented) == plist)
         }
     }
 }

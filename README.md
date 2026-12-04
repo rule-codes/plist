@@ -1,12 +1,12 @@
 # plist
 
-Use this package when you read or write Apple property lists, in the XML or the binary format, without Foundation. Start from `Plist`: `Plist.parse(_:)` reads either format, and `Plist.serialize(format:pretty:)` writes one. Conform your own types to `Plist.Serializable` to convert them to and from a `Plist`. For a stream with one XML property list per line, use `Plist.ND.stream(_:)`.
+Use this package when you read or write Apple property lists, in the XML or the binary format, without Foundation. Start from `Plist`: `Plist.parse(_:)` reads either format, and `plist.serialize(format:layout:)` writes one; `plist.serialize.xml(layout:)` gives the XML as a `String`. Conform your own types to `Plist.Serializable` to convert them to and from a `Plist`. For a stream with one XML property list per line, use `Plist.ND.stream(_:)`.
 
 ## Laws
 
 - `Plist.parse(_:)` picks the format from the first bytes. Input starting with `bplist` is binary. Otherwise, after any leading white space, input starting with an XML declaration, a `plist` tag or a `DOCTYPE` is XML. Anything else is an unknown format. The binary reader accepts versions `00` and `01`, and the writer emits `00`.
-- Dictionaries keep their keys in order, whether parsed or built. Equality compares members in that order, so the same members in a different order are not equal. Duplicate keys are kept: a subscript returns the first, and `Plist.dictionaryValue` keeps the last.
-- Reading a missing key, an index out of range, or either from a value of the wrong kind gives null, never a trap.
+- Dictionaries keep their keys in order, whether parsed or built. Equality compares members in that order, so the same members in a different order are not equal. Duplicate keys are kept: a subscript returns the first, and `Dictionary(_:)` (a `[String: Plist]`) keeps the last.
+- Reading a missing key, an index out of range, or either from a value of the wrong kind gives null, never a trap. An index is an `Index<Plist>`, so it is never negative.
 - XML has no null. Writing a null to XML throws `Plist.Error.unrepresentableInXML`. In the binary format it stays null. An optional that is nil serializes as null, and null deserializes as nil.
 - `Double` and `Float` read integers as well as reals. `Int` reads an integer only if it fits exactly. Integer readers never accept a real.
 - A date is seconds since 2001-01-01 00:00:00 UTC. XML dates are read as ISO 8601 with any offset applied, and written in UTC. Writing a date that has no ISO 8601 form to XML throws `Plist.Error.unrepresentableInXML`.

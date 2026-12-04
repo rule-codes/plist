@@ -1,6 +1,4 @@
-import Plist_Binary
-import Plist_Core
-import Plist_XML
+public import Async_Stream
 
 extension Plist {
 
@@ -34,27 +32,21 @@ extension Plist {
     where Bytes: Swift.Collection<UInt8> {
         try Binary.parse(bytes)
     }
-}
-
-extension Plist {
 
     @inlinable
-    public func serialize(
-        format: Format = .xml,
-        pretty: Bool = false
-    ) throws(Plist.Error) -> [UInt8] {
-        switch format {
-        case .xml:
-            return try XML.serialize(self, pretty: pretty)
-
-        case .binary:
-            return Binary.serialize(self)
+    public static func parse<S: AsyncSequence & Sendable>(
+        collecting bytes: S
+    ) async throws(Self.Error) -> Plist
+    where S.Element == UInt8 {
+        var buffer: [UInt8] = []
+        do {
+            for try await byte in bytes {
+                buffer.append(byte)
+            }
+        } catch {
+            throw .sourceSequenceFailure("\(error)")
         }
-    }
-
-    @inlinable
-    public func serializeXML(pretty: Bool = false) throws(Plist.Error) -> String {
-        String(decoding: try XML.serialize(self, pretty: pretty), as: UTF8.self)
+        return try parse(buffer)
     }
 }
 
@@ -70,16 +62,12 @@ extension Plist.Serializable {
     }
 
     @inlinable
-    public func plistBytes(
-        format: Plist.Format = .xml,
-        pretty: Bool = false
-    ) throws(Plist.Error) -> [UInt8] {
-        try plist.serialize(format: format, pretty: pretty)
-    }
-
-    @inlinable
-    public func plistString(pretty: Bool = false) throws(Plist.Error) -> String {
-        try plist.serializeXML(pretty: pretty)
+    public init<S: AsyncSequence & Sendable>(
+        collecting bytes: S
+    ) async throws(Plist.Error)
+    where S.Element == UInt8 {
+        let plist = try await Plist.parse(collecting: bytes)
+        self = try Self.deserialize(plist)
     }
 }
 
@@ -132,5 +120,21 @@ extension Plist.Parse {
     ) throws(Plist.Error) -> Plist
     where Bytes: Swift.Collection<UInt8> {
         try Plist.Binary.parse(bytes)
+    }
+
+    @inlinable
+    public func collecting<S: AsyncSequence & Sendable>(
+        _ bytes: S
+    ) async throws(Plist.Error) -> Plist
+    where S.Element == UInt8 {
+        try await Plist.parse(collecting: bytes)
+    }
+
+    @inlinable
+    public func stream<S: AsyncSequence & Sendable>(
+        nd bytes: S
+    ) -> Async.Stream<Result<Plist, Plist.Error>>
+    where S.Element == UInt8 {
+        Plist.ND.stream(bytes)
     }
 }

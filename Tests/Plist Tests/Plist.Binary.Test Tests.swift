@@ -1,6 +1,6 @@
 #if canImport(Darwin)
     import Darwin
-    import Plist_Binary
+    import Plist
     import Testing
 
     private func readFile(_ path: String) -> [UInt8]? {

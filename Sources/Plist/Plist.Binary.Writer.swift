@@ -1,28 +1,10 @@
-import Plist_Core
-
-extension Plist.Binary {
-
-    public static func serialize(_ plist: Plist) -> [UInt8] {
-        let writer = Writer()
-        writer.write(plist)
-        return writer.bytes
-    }
-}
-
 extension Plist.Binary {
 
     final class Writer {
         var bytes: [UInt8] = []
-        var objects: [ObjectRef] = []
+        var objects: [Plist.Value] = []
         var objectOffsets: [Int] = []
         var uniqueObjects: [Plist.Value: Int] = [:]
-    }
-}
-
-extension Plist.Binary.Writer {
-    struct ObjectRef {
-        let value: Plist.Value
-        var offset: Int = 0
     }
 }
 
@@ -33,9 +15,9 @@ extension Plist.Binary.Writer {
 
         writeHeader()
 
-        for i in 0..<objects.count {
+        for object in objects {
             objectOffsets.append(bytes.count)
-            writeObject(objects[i].value)
+            writeObject(object)
         }
 
         let offsetTableOffset = bytes.count
@@ -62,7 +44,7 @@ extension Plist.Binary.Writer {
         }
 
         let index = objects.count
-        objects.append(ObjectRef(value: value))
+        objects.append(value)
         uniqueObjects[value] = index
 
         switch value {
@@ -128,39 +110,34 @@ extension Plist.Binary.Writer {
 extension Plist.Binary.Writer {
     func writeInteger(_ value: Int64) {
         let unsigned = UInt64(bitPattern: value)
-        let size: Int
-
-        if value >= 0 {
-            if unsigned <= 0xFF {
-                size = 1
-            } else if unsigned <= 0xFFFF {
-                size = 2
-            } else if unsigned <= 0xFFFF_FFFF {
-                size = 4
-            } else {
-                size = 8
-            }
-        } else {
-
-            if value >= Int8.min {
-                size = 1
+        let size: Int =
+            if value >= 0 {
+                if unsigned <= 0xFF {
+                    1
+                } else if unsigned <= 0xFFFF {
+                    2
+                } else if unsigned <= 0xFFFF_FFFF {
+                    4
+                } else {
+                    8
+                }
+            } else if value >= Int8.min {
+                1
             } else if value >= Int16.min {
-                size = 2
+                2
             } else if value >= Int32.min {
-                size = 4
+                4
             } else {
-                size = 8
+                8
             }
-        }
 
-        let sizeCode: UInt8
-        switch size {
-        case 1: sizeCode = 0
-        case 2: sizeCode = 1
-        case 4: sizeCode = 2
-        case 8: sizeCode = 3
-        default: sizeCode = 3
-        }
+        let sizeCode: UInt8 =
+            switch size {
+            case 1: 0
+            case 2: 1
+            case 4: 2
+            default: 3
+            }
 
         bytes.append(Plist.Binary.Marker.integerType | sizeCode)
         writeBigEndian(unsigned, size: size)

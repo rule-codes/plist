@@ -1,4 +1,4 @@
-import Plist_XML
+import Plist
 import Standard_Library_Extensions
 import Testing
 

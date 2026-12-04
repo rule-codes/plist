@@ -1,19 +1,6 @@
-import Plist_Core
-
 extension Plist.Binary {
 
-    public static func parse<Bytes>(
-        _ bytes: Bytes
-    ) throws(Plist.Error) -> Plist
-    where Bytes: Swift.Collection<UInt8> {
-        let context = try Context(bytes)
-        return try context.parseRoot()
-    }
-}
-
-extension Plist.Binary {
-
-    final class Context<Bytes: Swift.Collection<UInt8>>: @unchecked Sendable {
+    final class Context<Bytes: Swift.Collection<UInt8>> {
         let bytes: Bytes
         let trailer: Trailer
         let offsets: [UInt64]

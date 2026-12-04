@@ -35,12 +35,12 @@ extension Plist: Plist.Serializable {
 
 extension String: Plist.Serializable {
     @inlinable
-    public static func serialize(_ value: String) -> Plist {
+    public static func serialize(_ value: Self) -> Plist {
         .string(value)
     }
 
     @inlinable
-    public static func deserialize(_ plist: Plist) throws(Plist.Error) -> String {
+    public static func deserialize(_ plist: Plist) throws(Plist.Error) -> Self {
         guard case .string(let value) = plist.raw else {
             throw .typeMismatch(expected: "string", got: plist.typeName)
         }
@@ -50,12 +50,12 @@ extension String: Plist.Serializable {
 
 extension Int: Plist.Serializable {
     @inlinable
-    public static func serialize(_ value: Int) -> Plist {
-        .integer(value)
+    public static func serialize(_ value: Self) -> Plist {
+        .integer(Int64(value))
     }
 
     @inlinable
-    public static func deserialize(_ plist: Plist) throws(Plist.Error) -> Int {
+    public static func deserialize(_ plist: Plist) throws(Plist.Error) -> Self {
         guard case .integer(let value) = plist.raw else {
             throw .typeMismatch(expected: "integer", got: plist.typeName)
         }
@@ -68,12 +68,12 @@ extension Int: Plist.Serializable {
 
 extension Int64: Plist.Serializable {
     @inlinable
-    public static func serialize(_ value: Int64) -> Plist {
+    public static func serialize(_ value: Self) -> Plist {
         .integer(value)
     }
 
     @inlinable
-    public static func deserialize(_ plist: Plist) throws(Plist.Error) -> Int64 {
+    public static func deserialize(_ plist: Plist) throws(Plist.Error) -> Self {
         guard case .integer(let value) = plist.raw else {
             throw .typeMismatch(expected: "integer", got: plist.typeName)
         }
@@ -83,12 +83,12 @@ extension Int64: Plist.Serializable {
 
 extension Double: Plist.Serializable {
     @inlinable
-    public static func serialize(_ value: Double) -> Plist {
+    public static func serialize(_ value: Self) -> Plist {
         .real(value)
     }
 
     @inlinable
-    public static func deserialize(_ plist: Plist) throws(Plist.Error) -> Double {
+    public static func deserialize(_ plist: Plist) throws(Plist.Error) -> Self {
         switch plist.raw {
         case .real(let value):
             return value
@@ -104,12 +104,12 @@ extension Double: Plist.Serializable {
 
 extension Bool: Plist.Serializable {
     @inlinable
-    public static func serialize(_ value: Bool) -> Plist {
+    public static func serialize(_ value: Self) -> Plist {
         .bool(value)
     }
 
     @inlinable
-    public static func deserialize(_ plist: Plist) throws(Plist.Error) -> Bool {
+    public static func deserialize(_ plist: Plist) throws(Plist.Error) -> Self {
         guard case .bool(let value) = plist.raw else {
             throw .typeMismatch(expected: "bool", got: plist.typeName)
         }
@@ -172,23 +172,5 @@ extension Optional: Plist.Serializable where Wrapped: Plist.Serializable {
             return nil
         }
         return try Wrapped.deserialize(plist)
-    }
-}
-
-extension Plist {
-
-    @usableFromInline
-    internal var typeName: String {
-        switch raw {
-        case .string: return "string"
-        case .integer: return "integer"
-        case .real: return "real"
-        case .bool: return "bool"
-        case .data: return "data"
-        case .date: return "date"
-        case .array: return "array"
-        case .dictionary: return "dictionary"
-        case .null: return "null"
-        }
     }
 }

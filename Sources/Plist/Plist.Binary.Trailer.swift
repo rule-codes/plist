@@ -1,5 +1,3 @@
-import Plist_Core
-
 extension Plist.Binary {
 
     struct Trailer: Sendable {

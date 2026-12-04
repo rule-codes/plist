@@ -1,4 +1,4 @@
-import Plist_Binary
+import Plist
 import Testing
 
 enum `Plist.Binary Tests` {}
