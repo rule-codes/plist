@@ -1,7 +1,7 @@
 internal import Byte
 internal import ISO_8601
 internal import IETF_RFC_4648
-internal import XML
+public import XML
 
 extension Plist {
 
@@ -201,7 +201,7 @@ extension Plist.XML {
 
     public static func serialize(
         _ plist: Plist,
-        layout: Layout = .compact
+        layout: XML.Serialize.Layout = .compacted
     ) throws(Plist.Error) -> [UInt8] {
         let rootElement = try serializeValue(plist.value)
         let plistElement = XML.element(
@@ -211,7 +211,7 @@ extension Plist.XML {
         )
 
         var bytes = Array((xmlDeclaration + "\n" + doctype + "\n").utf8)
-        bytes.append(contentsOf: plistElement.serialize.bytes(pretty: layout == .indented))
+        bytes.append(contentsOf: plistElement.serialize.bytes(layout))
         return bytes
     }
 }

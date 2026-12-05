@@ -39,6 +39,7 @@ let package = Package(
             name: "Plist Tests",
             dependencies: [
                 .target(name: "Plist"),
+                .product(name: "XML", package: "xml"),
                 .product(name: "Standard Library Extensions", package: "standard-library-extensions"),
             ]
         ),

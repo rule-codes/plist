@@ -1,5 +1,6 @@
 import Plist
 import Testing
+import XML
 
 enum `Plist.Value Tests` {}
 
@@ -173,10 +174,10 @@ extension `Plist Tests` {
         @Test
         func `Serialize XML text in either layout`() throws {
             let plist: Plist = ["name": "Alice"]
-            let compact = try plist.serialize.xml()
+            let compacted = try plist.serialize.xml()
             let indented = try plist.serialize.xml(layout: .indented)
-            #expect(compact.contains("<dict><key>name</key><string>Alice</string></dict>"))
-            #expect(indented != compact)
+            #expect(compacted.contains("<dict><key>name</key><string>Alice</string></dict>"))
+            #expect(indented != compacted)
             #expect(try Plist.parse(xml: indented) == plist)
         }
     }

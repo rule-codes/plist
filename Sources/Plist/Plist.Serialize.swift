@@ -1,3 +1,5 @@
+public import XML
+
 extension Plist {
 
     /// The writers of one plist: `plist.serialize(format:layout:)` for bytes, `plist.serialize.xml(layout:)` for text.
@@ -21,7 +23,7 @@ extension Plist.Serialize {
     @inlinable
     public func callAsFunction(
         format: Plist.Format = .xml,
-        layout: Plist.XML.Layout = .compact
+        layout: XML.Serialize.Layout = .compacted
     ) throws(Plist.Error) -> [UInt8] {
         switch format {
         case .xml:
@@ -33,7 +35,7 @@ extension Plist.Serialize {
     }
 
     @inlinable
-    public func xml(layout: Plist.XML.Layout = .compact) throws(Plist.Error) -> String {
+    public func xml(layout: XML.Serialize.Layout = .compacted) throws(Plist.Error) -> String {
         String(decoding: try Plist.XML.serialize(plist, layout: layout), as: UTF8.self)
     }
 }
