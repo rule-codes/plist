@@ -1,6 +1,6 @@
 internal import Byte
 internal import ISO_8601
-internal import RFC_4648
+internal import IETF_RFC_4648
 internal import XML
 
 extension Plist {
@@ -234,7 +234,7 @@ extension Plist.XML {
             return flag ? XML.element("true") : XML.element("false")
 
         case .data(let bytes):
-            let base64 = IETF.RFC.`4648`.Base64.encode(bytes.lazy.map(Byte.init(bitPattern:)), padding: true)
+            let base64 = IETF.RFC.`4648`.Base64.encode(bytes.lazy.map(Byte.init(bitPattern:)), padding: .included)
             let base64String = String(decoding: base64.lazy.map(\.underlying), as: UTF8.self)
             return XML.element("data", text: base64String)
 

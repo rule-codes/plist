@@ -31,7 +31,7 @@ let package = Package(
                 .product(name: "XML", package: "xml"),
                 .product(name: "Async Stream", package: "async"),
                 .product(name: "Index", package: "index"),
-                .product(name: "RFC 4648", package: "ietf-rfc-4648"),
+                .product(name: "IETF RFC 4648", package: "ietf-rfc-4648"),
                 .product(name: "ISO 8601", package: "iso-8601"),
             ]
         ),
