@@ -1,6 +1,6 @@
 internal import Byte
-internal import ISO_8601
 internal import IETF_RFC_4648
+internal import ISO_8601
 public import XML
 
 extension Plist {
