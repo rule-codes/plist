@@ -9,4 +9,4 @@ socialPreview:
   displayName: "Property List"
 readme:
   family: E
-layer: compositions
+class: composition
