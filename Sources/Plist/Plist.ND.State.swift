@@ -1,10 +1,8 @@
 extension Plist.ND {
 
-    /// The lines read so far from one source; the actor serialises every call to `next()`.
     @usableFromInline
     internal actor State {
 
-        /// The next byte of the source, nil at its end, or the failure it threw.
         let pull: () async -> Result<UInt8?, Plist.Error>
 
         var buffer: [UInt8] = []

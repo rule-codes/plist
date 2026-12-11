@@ -2,7 +2,6 @@ public import XML
 
 extension Plist {
 
-    /// The writers of one plist: `plist.serialize(format:layout:)` for bytes, `plist.serialize.xml(layout:)` for text.
     public struct Serialize: Sendable {
 
         @usableFromInline

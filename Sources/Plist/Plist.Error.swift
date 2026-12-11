@@ -36,8 +36,6 @@ extension Plist {
 
         case missingKey(String)
 
-        /// A value the target format has no representation for, such as
-        /// null or an out-of-range date in XML.
         case unrepresentableInXML(String)
     }
 }
