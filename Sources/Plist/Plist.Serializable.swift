@@ -120,7 +120,7 @@ extension Bool: Plist.Serializable {
 extension Array: Plist.Serializable where Element: Plist.Serializable {
     @inlinable
     public static func serialize(_ value: [Element]) -> Plist {
-        .array(value.map { Element.serialize($0) })
+        Plist(.array(value.map { Element.serialize($0).raw }))
     }
 
     @inlinable
@@ -140,8 +140,7 @@ extension Array: Plist.Serializable where Element: Plist.Serializable {
 extension Dictionary: Plist.Serializable where Key == String, Value: Plist.Serializable {
     @inlinable
     public static func serialize(_ value: [String: Value]) -> Plist {
-        let members = value.map { ($0.key, Value.serialize($0.value)) }
-        return .dictionary(members)
+        Plist(.dictionary(value.map { (key: $0.key, value: Value.serialize($0.value).raw) }))
     }
 
     @inlinable
