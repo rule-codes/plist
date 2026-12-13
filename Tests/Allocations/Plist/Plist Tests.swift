@@ -25,13 +25,13 @@
         @Test
         func `Array.serialize(_:) keeps the values of its elements`() {
             // CEILING: the plist keeps an array of the elements' values.
-            Self.record("Array.serialize(_:)", expected: 1) { Benchmark.consume(Array<Plist>.serialize([.null, .bool(true)])) }
+            Self.record("Array.serialize(_:)", expected: 1) { Benchmark.consume([Plist].serialize([.null, .bool(true)])) }
         }
 
         @Test
         func `Dictionary.serialize(_:) keeps the values of its members`() {
             // CEILING: the plist keeps an array of the members' values; the dictionary's iteration makes one more.
-            Self.record("Dictionary.serialize(_:)", expected: 2) { Benchmark.consume(Dictionary<String, Plist>.serialize(["a": .null])) }
+            Self.record("Dictionary.serialize(_:)", expected: 2) { Benchmark.consume([String: Plist].serialize(["a": .null])) }
         }
 
         @Test
@@ -43,13 +43,17 @@
         @Test
         func `Plist.XML.parse(_:) reads the document into values`() {
             // CEILING: the XML package's parser makes these allocations to read a document of two members.
-            Self.record("Plist.XML.parse(_:)", expected: 2325) { Benchmark.consume(try? Plist.XML.parse(Self.xml)) }
+            Self.record("Plist.XML.parse(_:)", expected: 2325) {
+                do { Benchmark.consume(try Plist.XML.parse(Self.xml)) } catch {}
+            }
         }
 
         @Test
         func `Plist.parse(xml:) reads the document into values`() {
             // CEILING: the XML package's parser makes these allocations to read a document of two members.
-            Self.record("Plist.parse(xml:)", expected: 2325) { Benchmark.consume(try? Plist.parse(xml: Self.xml)) }
+            Self.record("Plist.parse(xml:)", expected: 2325) {
+                do { Benchmark.consume(try Plist.parse(xml: Self.xml)) } catch {}
+            }
         }
     }
 #endif
