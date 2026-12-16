@@ -1,5 +1,3 @@
-public import Async_Stream
-
 extension Plist {
 
     @inlinable
@@ -32,22 +30,6 @@ extension Plist {
     where Bytes: Swift.Collection<UInt8> {
         try Binary.parse(bytes)
     }
-
-    @inlinable
-    public static func parse<S: AsyncSequence & Sendable>(
-        collecting bytes: S
-    ) async throws(Self.Error) -> Plist
-    where S.Element == UInt8 {
-        var buffer: [UInt8] = []
-        do {
-            for try await byte in bytes {
-                buffer.append(byte)
-            }
-        } catch {
-            throw .sourceSequenceFailure("\(error)")
-        }
-        return try parse(buffer)
-    }
 }
 
 extension Plist.Serializable {
@@ -58,15 +40,6 @@ extension Plist.Serializable {
     ) throws(Plist.Error)
     where Bytes: Swift.Collection<UInt8>, Bytes: Sendable {
         let plist = try Plist.parse(bytes)
-        self = try Self.deserialize(plist)
-    }
-
-    @inlinable
-    public init<S: AsyncSequence & Sendable>(
-        collecting bytes: S
-    ) async throws(Plist.Error)
-    where S.Element == UInt8 {
-        let plist = try await Plist.parse(collecting: bytes)
         self = try Self.deserialize(plist)
     }
 }
@@ -120,21 +93,5 @@ extension Plist.Parse {
     ) throws(Plist.Error) -> Plist
     where Bytes: Swift.Collection<UInt8> {
         try Plist.Binary.parse(bytes)
-    }
-
-    @inlinable
-    public func collecting<S: AsyncSequence & Sendable>(
-        _ bytes: S
-    ) async throws(Plist.Error) -> Plist
-    where S.Element == UInt8 {
-        try await Plist.parse(collecting: bytes)
-    }
-
-    @inlinable
-    public func stream<S: AsyncSequence & Sendable>(
-        nd bytes: S
-    ) -> Async.Stream<Result<Plist, Plist.Error>>
-    where S.Element == UInt8 {
-        Plist.ND.stream(bytes)
     }
 }

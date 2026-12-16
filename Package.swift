@@ -17,11 +17,11 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
         .package(url: "https://github.com/rule-codes/xml", branch: "main"),
-        .package(url: "https://github.com/rule-codes/async", branch: "main", traits: ["Clock"]),
         .package(url: "https://github.com/rule-codes/index", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-4648", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-8601", branch: "main"),
         .package(url: "https://github.com/rule-codes/standard-library-extensions", branch: "main"),
+        .package(url: "https://github.com/rule-codes/stream", branch: "main"),
     ],
     targets: [
         .target(
@@ -29,7 +29,7 @@ let package = Package(
             dependencies: [
                 .product(name: "Byte", package: "byte"),
                 .product(name: "XML", package: "xml"),
-                .product(name: "Async Stream", package: "async"),
+                .product(name: "Stream", package: "stream"),
                 .product(name: "Index", package: "index"),
                 .product(name: "IETF RFC 4648", package: "ietf-rfc-4648"),
                 .product(name: "ISO 8601", package: "iso-8601"),
@@ -39,8 +39,11 @@ let package = Package(
             name: "Plist Tests",
             dependencies: [
                 .target(name: "Plist"),
+                .product(name: "Byte", package: "byte"),
                 .product(name: "XML", package: "xml"),
                 .product(name: "Standard Library Extensions", package: "standard-library-extensions"),
+                .product(name: "Stream", package: "stream"),
+                .product(name: "Stream Test Support", package: "stream"),
             ]
         ),
     ],

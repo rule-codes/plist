@@ -1,6 +1,6 @@
 # plist
 
-Use this package when you read or write Apple property lists, in the XML or the binary format, without Foundation. Start from `Plist`: `Plist.parse(_:)` reads either format, and `plist.serialize(format:layout:)` writes one; `plist.serialize.xml(layout:)` gives the XML as a `String`. Conform your own types to `Plist.Serializable` to convert them to and from a `Plist`. For a stream with one XML property list per line, use `Plist.ND.stream(_:)`.
+Use this package when you read or write Apple property lists, in the XML or the binary format, without Foundation. Start from `Plist`: `Plist.parse(_:)` reads either format, and `plist.serialize(format:layout:)` writes one; `plist.serialize.xml(layout:)` gives the XML as a `String`. Conform your own types to `Plist.Serializable` to convert them to and from a `Plist`. For a stream with one XML property list per line, read it with `Stream.Messages` and the decoder `Plist.ND.decoder`.
 
 ## Laws
 
@@ -12,5 +12,4 @@ Use this package when you read or write Apple property lists, in the XML or the 
 - A date is seconds since 2001-01-01 00:00:00 UTC. XML dates are read as ISO 8601 with any offset applied, and written in UTC. Writing a date that has no ISO 8601 form to XML throws `Plist.Error.unrepresentableInXML`.
 - XML input is decoded as UTF-8. The `DOCTYPE` is dropped before parsing, white space inside data is ignored, and only the first element inside `plist` is read. XML output always starts with the XML declaration and Apple's `DOCTYPE`, and a whole real within `Int` range is written with `.0`; any other real is written as Swift's shortest round-tripping form, such as `1e+300`.
 - The binary writer stores each distinct value once and points every occurrence at it. Strings are written as ASCII when they can be and as big-endian UTF-16 otherwise. Reals are always written as 8 bytes. The binary reader rejects an object that contains itself.
-- `Plist.parse(collecting:)` reads the whole sequence before parsing. A failing sequence is reported as a source failure, not as a parse error.
-- `Plist.ND.stream(_:)` splits on line feeds, drops carriage returns and skips empty lines. Each line is parsed as XML on its own, and a line that fails, including a binary one, yields a failure and the stream continues. A last line without a line feed is still parsed. When the source sequence throws, the unfinished line is dropped, the stream yields a source failure and ends.
+- `Plist.ND.decoder` is a `Stream.Lines<Plist, Plist.Error>`. It gives one `Result` for each line: a line that does not parse, a binary one included, is a failure and the stream goes on. An empty line gives nothing. A line ends at LF or CRLF; a CR just before the end of the stream is dropped too, and any other CR goes to the parser. The last list needs no line end, but a rest that does not parse at the end of the stream throws. Read with `Stream.Messages`, a source that fails is a failure of the source, never an end.

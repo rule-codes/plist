@@ -1,314 +1,98 @@
+import Byte
+import Stream
+import Stream_Test_Support
 import Testing
 
 @testable import Plist
 
+private typealias Messages = Stream.Messages<Stream.Memory.Reader, Stream.Lines<Plist, Plist.Error>>
+
+private func bytes(_ text: String) -> [Byte] {
+    text.utf8.map { Byte(bitPattern: $0) }
+}
+
+private func list(_ value: Int) -> String {
+    #"<?xml version="1.0"?><plist version="1.0"><integer>\#(value)</integer></plist>"#
+}
+
+private let examples: [(bytes: [Byte], message: Result<Plist, Plist.Error>)] = [
+    (bytes(list(1) + "\n"), .success(.integer(1))),
+    (bytes(list(2) + "\r\n"), .success(.integer(2))),
+    (bytes("bplist00abc\n"), .failure(.unknownFormat)),
+    (bytes(list(3) + "\n"), .success(.integer(3))),
+]
+
 enum `Plist.ND Tests` {}
 
 extension `Plist.ND Tests` {
-    @Suite
+    @Suite(.timeLimit(.minutes(1)))
     struct Test {
 
         @Test
-        func `Parse ND plist stream`() async throws {
-            let input = """
-                <?xml version="1.0"?><plist version="1.0"><integer>1</integer></plist>
-                <?xml version="1.0"?><plist version="1.0"><integer>2</integer></plist>
-                <?xml version="1.0"?><plist version="1.0"><integer>3</integer></plist>
-                """
-
-            let bytes = AsyncStream<UInt8> { continuation in
-                for byte in input.utf8 {
-                    continuation.yield(byte)
-                }
-                continuation.finish()
-            }
-
-            var values: [Int] = []
-            for result in await collect(Plist.ND.stream(bytes)) {
-                let plist = try result.get()
-                if case .integer(let value) = plist.value {
-                    values.append(Int(value))
-                }
-            }
-
-            #expect(values == [1, 2, 3])
-        }
-
-        @Test
-        func `Skip empty lines in ND plist`() async throws {
-            let input = """
-                <?xml version="1.0"?><plist version="1.0"><integer>1</integer></plist>
-
-                <?xml version="1.0"?><plist version="1.0"><integer>2</integer></plist>
-
-                """
-
-            let bytes = AsyncStream<UInt8> { continuation in
-                for byte in input.utf8 {
-                    continuation.yield(byte)
-                }
-                continuation.finish()
-            }
-
-            var values: [Int] = []
-            for result in await collect(Plist.ND.stream(bytes)) {
-                let plist = try result.get()
-                if case .integer(let value) = plist.value {
-                    values.append(Int(value))
-                }
-            }
-
-            #expect(values == [1, 2])
-        }
-
-        @Test
-        func `Continue after malformed line`() async throws {
-            let input = """
-                <?xml version="1.0"?><plist version="1.0"><integer>1</integer></plist>
-                not valid plist
-                <?xml version="1.0"?><plist version="1.0"><integer>3</integer></plist>
-                """
-
-            let bytes = AsyncStream<UInt8> { continuation in
-                for byte in input.utf8 {
-                    continuation.yield(byte)
-                }
-                continuation.finish()
-            }
-
-            var successes: [Int] = []
-            var failures = 0
-
-            for result in await collect(Plist.ND.stream(bytes)) {
-                switch result {
-                case .success(let plist):
-                    if case .integer(let value) = plist.value {
-                        successes.append(Int(value))
-                    }
-
-                case .failure:
-                    failures += 1
-                }
-            }
-
-            #expect(successes == [1, 3])
-            #expect(failures == 1)
-        }
-
-        @Test
-        func `Handle CRLF line endings`() async throws {
-            let input =
-                "<?xml version=\"1.0\"?><plist version=\"1.0\"><integer>1</integer></plist>\r\n<?xml version=\"1.0\"?><plist version=\"1.0\"><integer>2</integer></plist>\r\n"
-
-            let bytes = AsyncStream<UInt8> { continuation in
-                for byte in input.utf8 {
-                    continuation.yield(byte)
-                }
-                continuation.finish()
-            }
-
-            var values: [Int] = []
-            for result in await collect(Plist.ND.stream(bytes)) {
-                let plist = try result.get()
-                if case .integer(let value) = plist.value {
-                    values.append(Int(value))
-                }
-            }
-
-            #expect(values == [1, 2])
-        }
-
-        @Test
-        func `Parse without trailing newline`() async throws {
-            let input =
-                "<?xml version=\"1.0\"?><plist version=\"1.0\"><integer>1</integer></plist>\n<?xml version=\"1.0\"?><plist version=\"1.0\"><integer>2</integer></plist>"
-
-            let bytes = AsyncStream<UInt8> { continuation in
-                for byte in input.utf8 {
-                    continuation.yield(byte)
-                }
-                continuation.finish()
-            }
-
-            var values: [Int] = []
-            for result in await collect(Plist.ND.stream(bytes)) {
-                let plist = try result.get()
-                if case .integer(let value) = plist.value {
-                    values.append(Int(value))
-                }
-            }
-
-            #expect(values == [1, 2])
-        }
-
-        @Test
-        func `Reject binary plist in ND stream`() async throws {
-
-            let input = "bplist00\n"
-
-            let bytes = AsyncStream<UInt8> { continuation in
-                for byte in input.utf8 {
-                    continuation.yield(byte)
-                }
-                continuation.finish()
-            }
-
-            var failures = 0
-            for result in await collect(Plist.ND.stream(bytes)) {
-                if case .failure = result {
-                    failures += 1
-                }
-            }
-
-            #expect(failures == 1)
-        }
-
-        @Test
-        func `Parse single document from async bytes`() async throws {
-            let input =
-                "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>name</key><string>John</string><key>age</key><integer>30</integer></dict></plist>"
-
-            let bytes = AsyncStream<UInt8> { continuation in
-                for byte in input.utf8 {
-                    continuation.yield(byte)
-                }
-                continuation.finish()
-            }
-
-            let plist = try await Plist.parse(collecting: bytes)
-
-            if case .dictionary(let pairs) = plist.value {
-                let keys = pairs.map(\.key)
-                #expect(keys.contains("name"))
-                #expect(keys.contains("age"))
-            } else {
-                Issue.record("Expected dictionary")
+        func `The decoder keeps the laws of a stream`() async {
+            #expect(await Stream.Laws.pieces(of: Plist.ND.decoder, examples) == nil)
+            #expect(await Stream.Laws.limit(of: Plist.ND.decoder, examples[1]) == nil)
+            #expect(await Stream.Laws.skipping(of: Plist.ND.decoder, bytes("\r\n"), examples[0]) == nil)
+            for example in examples {
+                #expect(await Stream.Laws.surrender(of: Plist.ND.decoder, example) == nil)
             }
         }
 
         @Test
-        func `Parse via accessor`() async throws {
-            let input = """
-                <?xml version="1.0"?><plist version="1.0"><string>Hello</string></plist>
-                """
-
-            let bytes = AsyncStream<UInt8> { continuation in
-                for byte in input.utf8 {
-                    continuation.yield(byte)
-                }
-                continuation.finish()
-            }
-
-            let plist = try await Plist.parse.collecting(bytes)
-
-            #expect(plist == Plist.string("Hello"))
+        func `A binary list between two good lines fails alone`() async throws {
+            let pair = Stream.Memory.pair()
+            let input = bytes(list(1) + "\nbplist00abc\n" + list(2))
+            #expect(await Stream.Laws.finish(pair.first.writer, sending: input) == nil)
+            var messages = Messages(pair.second.reader, Plist.ND.decoder, limit: 4096)
+            #expect(try await messages.next() == .success(.integer(1)))
+            #expect(try await messages.next() == .failure(.unknownFormat))
+            #expect(try await messages.next() == .success(.integer(2)))
+            #expect(try await messages.next() == nil)
         }
 
         @Test
-        func `Stream via accessor`() async throws {
-            let input = """
-                <?xml version="1.0"?><plist version="1.0"><integer>1</integer></plist>
-                <?xml version="1.0"?><plist version="1.0"><integer>2</integer></plist>
-                """
-
-            let bytes = AsyncStream<UInt8> { continuation in
-                for byte in input.utf8 {
-                    continuation.yield(byte)
-                }
-                continuation.finish()
-            }
-
-            var count = 0
-            for result in await collect(Plist.parse.stream(nd: bytes)) {
-                _ = try result.get()
-                count += 1
-            }
-
-            #expect(count == 2)
-        }
-
-        @Test
-        func `Parse empty async stream`() async {
-            let bytes = AsyncStream<UInt8> { continuation in
-                continuation.finish()
-            }
-
-            do throws(Plist.Error) {
-                _ = try await Plist.parse(collecting: bytes)
-                Issue.record("Expected error for empty input")
+        func `A source that fails after the first of two lists is a failure, not an end`() async throws {
+            let pair = Stream.Memory.pair()
+            var writer = pair.first.writer
+            let second = list(2)
+            try await Stream.Laws.send(&writer, bytes(list(1) + "\n" + second.prefix(20)))
+            await writer.close()
+            var messages = Messages(pair.second.reader, Plist.ND.decoder, limit: 4096)
+            #expect(try await messages.next() == .success(.integer(1)))
+            do throws(Messages.Failure) {
+                _ = try await messages.next()
+                Issue.record("the failed source looked like a list or an end")
             } catch {
-
+                let cut = if case .below(.cut) = error { true } else { false }
+                #expect(cut)
             }
         }
 
         @Test
-        func `Source sequence failure surfaces as sourceSequenceFailure, not unknownFormat`() async {
-            struct SourceFailure: Swift.Error {}
-
-            let bytes = AsyncThrowingStream<UInt8, any Swift.Error> { continuation in
-                continuation.yield(0x62)
-                continuation.finish(throwing: SourceFailure())
-            }
-
-            do throws(Plist.Error) {
-                _ = try await Plist.parse(collecting: bytes)
-                Issue.record("Expected error for a failing source sequence")
-            } catch .sourceSequenceFailure(_) {
-
+        func `An end inside a list throws`() async throws {
+            let pair = Stream.Memory.pair()
+            let second = list(2)
+            let input = bytes(list(1) + "\n" + second.prefix(50))
+            #expect(await Stream.Laws.finish(pair.first.writer, sending: input) == nil)
+            var messages = Messages(pair.second.reader, Plist.ND.decoder, limit: 4096)
+            #expect(try await messages.next() == .success(.integer(1)))
+            do throws(Messages.Failure) {
+                _ = try await messages.next()
+                Issue.record("a cut list looked like a list or an end")
             } catch {
-                Issue.record("Expected .sourceSequenceFailure, got \(error)")
+                let failed = if case .message = error { true } else { false }
+                #expect(failed)
             }
         }
 
         @Test
-        func `ND stream yields sourceSequenceFailure when the source throws`() async throws {
-            struct SourceFailure: Swift.Error {}
-
-            let line = "<?xml version=\"1.0\"?><plist version=\"1.0\"><integer>1</integer></plist>\n<?xml"
-            let bytes = AsyncThrowingStream<UInt8, any Swift.Error> { continuation in
-                for byte in line.utf8 {
-                    continuation.yield(byte)
-                }
-                continuation.finish(throwing: SourceFailure())
-            }
-
-            let results = await collect(Plist.ND.stream(bytes))
-
-            #expect(results.count == 2)
-            if case .some(.success(let plist)) = results.first {
-                #expect(plist.value == .integer(1))
-            } else {
-                Issue.record("Expected the complete first line to parse")
-            }
-            guard case .some(.failure(.sourceSequenceFailure)) = results.last else {
-                Issue.record("Expected .sourceSequenceFailure, got \(String(describing: results.last))")
-                return
-            }
-        }
-
-        @Test
-        func `Deserialize from async bytes`() async throws {
-            let input = """
-                <?xml version="1.0"?><plist version="1.0"><integer>42</integer></plist>
-                """
-
-            let bytes = AsyncStream<UInt8> { continuation in
-                for byte in input.utf8 {
-                    continuation.yield(byte)
-                }
-                continuation.finish()
-            }
-
-            let plist = try await Plist.parse(collecting: bytes)
-            let value = try Int.deserialize(plist)
-
-            #expect(value == 42)
+        func `A carriage return inside a line goes to the parser`() async throws {
+            let pair = Stream.Memory.pair()
+            let input = bytes(#"<?xml version="1.0"?><plist version="1.0"><string>a"# + "\r" + #"b</string></plist>"# + "\n")
+            #expect(await Stream.Laws.finish(pair.first.writer, sending: input) == nil)
+            var messages = Messages(pair.second.reader, Plist.ND.decoder, limit: 4096)
+            #expect(try await messages.next() == .success(.string("a\rb")))
+            #expect(try await messages.next() == nil)
         }
     }
-}
-
-private func collect<S: AsyncSequence>(_ sequence: S) async throws(S.Failure) -> [S.Element] {
-    var elements: [S.Element] = []
-    for try await element in sequence { elements.append(element) }
-    return elements
 }

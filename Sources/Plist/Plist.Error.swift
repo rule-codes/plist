@@ -30,8 +30,6 @@ extension Plist {
 
         case unexpectedEndOfData
 
-        case sourceSequenceFailure(String)
-
         case typeMismatch(expected: String, got: String)
 
         case missingKey(String)
@@ -84,9 +82,6 @@ extension Plist.Error: CustomStringConvertible {
 
         case .unexpectedEndOfData:
             return "Unexpected end of data"
-
-        case .sourceSequenceFailure(let message):
-            return "Failed to read source byte sequence: \(message)"
 
         case .typeMismatch(let expected, let got):
             return "Type mismatch: expected \(expected), got \(got)"
