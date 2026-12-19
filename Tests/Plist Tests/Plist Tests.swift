@@ -34,8 +34,8 @@ extension `Plist.Value Tests` {
 
         @Test
         func `Bool creation and access`() {
-            let trueValue = Plist.bool(true)
-            let falseValue = Plist.bool(false)
+            let trueValue: Plist = true
+            let falseValue: Plist = false
 
             #expect(trueValue.isBool)
             #expect(Bool(trueValue) == true)
@@ -56,7 +56,7 @@ extension `Plist.Value Tests` {
             let plist = Plist.array([
                 .string("one"),
                 .integer(2),
-                .bool(true),
+                true,
             ])
 
             #expect(plist.isArray)

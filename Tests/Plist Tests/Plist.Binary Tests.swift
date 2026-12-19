@@ -201,8 +201,8 @@ extension `Plist.Binary Tests` {
 
         @Test
         func `Serialize and parse boolean`() throws {
-            let trueValue = Plist.bool(true)
-            let falseValue = Plist.bool(false)
+            let trueValue: Plist = true
+            let falseValue: Plist = false
 
             let trueBytes = Plist.Binary.serialize(trueValue)
             let falseBytes = Plist.Binary.serialize(falseValue)
@@ -229,7 +229,7 @@ extension `Plist.Binary Tests` {
             let original = Plist.array([
                 .string("one"),
                 .integer(2),
-                .bool(true),
+                true,
             ])
             let bytes = Plist.Binary.serialize(original)
             let parsed = try Plist.Binary.parse(bytes)

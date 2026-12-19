@@ -105,7 +105,7 @@ extension Double: Plist.Serializable {
 extension Bool: Plist.Serializable {
     @inlinable
     public static func serialize(_ value: Self) -> Plist {
-        .bool(value)
+        Plist(booleanLiteral: value)
     }
 
     @inlinable

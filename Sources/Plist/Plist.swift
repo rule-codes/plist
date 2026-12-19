@@ -37,13 +37,6 @@ extension Plist {
     }
 
     @inlinable
-    // swift-linter:disable:next bool public parameter
-    // REASON: the Bool is the value the plist holds, as in `Plist.Value.bool`, not a flag that selects behaviour.
-    public static func bool(_ value: Bool) -> Plist {
-        Plist(.bool(value))
-    }
-
-    @inlinable
     public static func data(_ value: [UInt8]) -> Plist {
         Plist(.data(value))
     }

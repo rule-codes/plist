@@ -226,8 +226,8 @@ extension `Plist.XML Tests` {
 
         @Test
         func `Serialize boolean`() throws {
-            let trueValue = Plist.bool(true)
-            let falseValue = Plist.bool(false)
+            let trueValue: Plist = true
+            let falseValue: Plist = false
 
             let trueXml = String(decoding: try Plist.XML.serialize(trueValue), as: UTF8.self)
             let falseXml = String(decoding: try Plist.XML.serialize(falseValue), as: UTF8.self)
