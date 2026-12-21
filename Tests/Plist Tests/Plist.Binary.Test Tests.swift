@@ -34,7 +34,7 @@
     extension Plist.Binary {
         @Suite
         struct Test {
-            @Test
+            @Test(.timeLimit(.minutes(1)))
             func `Parse com.apple.finder.plist`() throws {
                 guard let path = preferencesPath("com.apple.finder.plist"),
                     let bytes = readFile(path)
@@ -52,7 +52,7 @@
                 }
             }
 
-            @Test
+            @Test(.timeLimit(.minutes(1)))
             func `Parse com.apple.dock.plist`() throws {
                 guard let path = preferencesPath("com.apple.dock.plist"),
                     let bytes = readFile(path)
@@ -75,7 +75,7 @@
                 }
             }
 
-            @Test
+            @Test(.timeLimit(.minutes(1)))
             func `Parse any available binary plist`() throws {
 
                 let candidates = [
