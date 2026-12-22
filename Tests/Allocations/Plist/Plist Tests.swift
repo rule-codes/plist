@@ -13,7 +13,7 @@
         @Test
         func `Plist.array(_:) keeps the values of its elements`() {
             // CEILING: the plist keeps an array of the elements' values.
-            Self.record("Plist.array(_:)", expected: 1) { Benchmark.consume(Plist.array([.null, .bool(true)])) }
+            Self.record("Plist.array(_:)", expected: 1) { Benchmark.consume(Plist.array([.null, true])) }
         }
 
         @Test
@@ -25,7 +25,7 @@
         @Test
         func `Array.serialize(_:) keeps the values of its elements`() {
             // CEILING: the plist keeps an array of the elements' values.
-            Self.record("Array.serialize(_:)", expected: 1) { Benchmark.consume([Plist].serialize([.null, .bool(true)])) }
+            Self.record("Array.serialize(_:)", expected: 1) { Benchmark.consume([Plist].serialize([.null, true])) }
         }
 
         @Test
@@ -43,7 +43,7 @@
         @Test
         func `Plist.XML.parse(_:) reads the document into values`() {
             // CEILING: the XML package's parser makes these allocations to read a document of two members.
-            Self.record("Plist.XML.parse(_:)", expected: 2325) {
+            Self.record("Plist.XML.parse(_: String)", expected: 2325) {
                 do { Benchmark.consume(try Plist.XML.parse(Self.xml)) } catch {}
             }
         }
@@ -53,6 +53,22 @@
             // CEILING: the XML package's parser makes these allocations to read a document of two members.
             Self.record("Plist.parse(xml:)", expected: 2325) {
                 do { Benchmark.consume(try Plist.parse(xml: Self.xml)) } catch {}
+            }
+        }
+
+        @Test
+        func `Plist.init(dictionaryLiteral:) keeps the values of its members`() {
+            // CEILING: the plist keeps an array of the members' values.
+            Self.record("Plist.init(dictionaryLiteral:)", expected: 1) {
+                Benchmark.consume(Plist(dictionaryLiteral: ("a", .null)))
+            }
+        }
+
+        @Test
+        func `Plist.Value.init(dictionaryLiteral:) keeps the values of its members`() {
+            // CEILING: the value keeps an array of the members' values.
+            Self.record("Plist.Value.init(dictionaryLiteral:)", expected: 1) {
+                Benchmark.consume(Plist.Value(dictionaryLiteral: ("a", .null)))
             }
         }
     }
