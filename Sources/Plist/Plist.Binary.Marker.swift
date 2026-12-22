@@ -43,8 +43,4 @@ extension Plist.Binary.Marker {
     static func lowNibble(_ byte: UInt8) -> UInt8 {
         byte & 0x0F
     }
-
-    static func hasExtendedLength(_ byte: UInt8) -> Bool {
-        lowNibble(byte) == extendedLength
-    }
 }

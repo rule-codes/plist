@@ -33,7 +33,6 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `Plist.Format` (enum)
 - `Plist.Key` (typealias)
 - `Plist.ND` (enum)
-- `Plist.Parse` (struct)
 - `Plist.Serializable` (protocol)
 - `Plist.Serialize` (struct)
 - `Plist.Value` (enum)

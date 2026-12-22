@@ -38,3 +38,6 @@ extension Plist.Serialize {
         String(decoding: try Plist.XML.serialize(plist, layout: layout), as: UTF8.self)
     }
 }
+
+extension Plist.Serialize: Swift.Equatable {}
+extension Plist.Serialize: Swift.Hashable {}

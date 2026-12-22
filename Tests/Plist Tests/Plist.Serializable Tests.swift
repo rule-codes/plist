@@ -1,0 +1,84 @@
+import Plist
+import Testing
+
+@Suite
+struct `Plist.Serializable Tests` {
+    static func roundTrip<Value: Plist.Serializable>(_ value: Value) throws(Plist.Error) -> Value {
+        try Value(plistBytes: Value.serialize(value).serialize(format: .binary))
+    }
+
+    @Test
+    func `scalar values survive binary bytes`() throws {
+        #expect(try Self.roundTrip("Ada") == "Ada")
+        #expect(try Self.roundTrip(Int(-7)) == -7)
+        #expect(try Self.roundTrip(Int64.max) == .max)
+        #expect(try Self.roundTrip(1.5) == 1.5)
+        #expect(try Self.roundTrip(true) == true)
+        #expect(try Self.roundTrip(Plist.string("kept")) == .string("kept"))
+    }
+
+    @Test
+    func `collections of serializable values survive binary bytes`() throws {
+        #expect(try Self.roundTrip(["Ada", "Bo"]) == ["Ada", "Bo"])
+        #expect(try Self.roundTrip(["a": 1, "b": 2]) == ["a": 1, "b": 2])
+    }
+
+    @Test
+    func `an absent optional is null`() throws {
+        #expect(Int?.serialize(nil) == .null)
+        #expect(Int?.serialize(3) == .integer(3))
+        #expect(try Int?.deserialize(.null) == nil)
+        #expect(try Int?.deserialize(.integer(3)) == 3)
+    }
+
+    @Test
+    func `an integer reads as a double`() throws {
+        #expect(try Double.deserialize(.integer(2)) == 2.0)
+    }
+
+    @Test
+    func `a value of another kind is refused with both kinds named`() {
+        #expect(throws: Plist.Error.typeMismatch(expected: "string", got: "integer")) { try String.deserialize(1) }
+        #expect(throws: Plist.Error.typeMismatch(expected: "string", got: "array")) { try String.deserialize(.array([])) }
+        #expect(throws: Plist.Error.typeMismatch(expected: "string", got: "dictionary")) { try String.deserialize(.dictionary([])) }
+        #expect(throws: Plist.Error.typeMismatch(expected: "integer", got: "string")) { try Int.deserialize("1") }
+        #expect(throws: Plist.Error.typeMismatch(expected: "integer", got: "real")) { try Int64.deserialize(1.5) }
+        #expect(throws: Plist.Error.typeMismatch(expected: "real or integer", got: "bool")) { try Double.deserialize(true) }
+        #expect(throws: Plist.Error.typeMismatch(expected: "bool", got: "null")) { try Bool.deserialize(.null) }
+        #expect(throws: Plist.Error.typeMismatch(expected: "array", got: "data")) { try [Int].deserialize(.data([])) }
+        #expect(throws: Plist.Error.typeMismatch(expected: "dictionary", got: "date")) {
+            try [String: Int].deserialize(.date(secondsSinceReferenceDate: 0))
+        }
+    }
+
+    @Test
+    func `a date and nil literals survive their formats`() throws {
+        let date = Plist.date(secondsSinceReferenceDate: 12.5)
+        #expect(try Plist.parse(date.serialize(format: .binary)) == date)
+
+        let nothing: Plist = nil
+        let listed = Plist.Value.array([nil])
+        #expect(nothing == .null)
+        #expect(try Plist.parse(Plist(listed).serialize(format: .binary)) == Plist(listed))
+    }
+
+    @Test
+    func `data survives XML`() throws {
+        let data = Plist.data([0, 1, 254, 255])
+        #expect(try Plist.parse(data.serialize(format: .xml)) == data)
+    }
+
+    @Test
+    func `bytes in no known format are refused`() {
+        #expect(throws: Plist.Error.unknownFormat) {
+            try Plist.parse(Array("nothing".utf8))
+        }
+    }
+
+    @Test
+    func `a binary version other than 00 or 01 is refused`() {
+        #expect(throws: Plist.Error.unsupportedVersion("02")) {
+            try Plist.parse(Array("bplist02".utf8) + Array(repeating: 0, count: 32))
+        }
+    }
+}

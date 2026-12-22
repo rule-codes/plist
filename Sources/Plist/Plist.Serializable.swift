@@ -11,12 +11,11 @@ extension Plist {
 extension Plist.Serializable {
 
     @inlinable
-    public var plist: Plist {
-        Self.serialize(self)
-    }
-
-    @inlinable
-    public init(plist: Plist) throws(Plist.Error) {
+    public init<Bytes>(
+        plistBytes bytes: Bytes
+    ) throws(Plist.Error)
+    where Bytes: Swift.Collection<UInt8>, Bytes: Sendable {
+        let plist = try Plist.parse(bytes)
         self = try Self.deserialize(plist)
     }
 }

@@ -181,10 +181,7 @@ extension Plist.Binary.Writer {
 
         let refSize = bytesNeeded(for: UInt64(objects.count))
         for element in elements {
-            guard let ref = uniqueObjects[element] else {
-                preconditionFailure("Every object is registered in uniqueObjects before references are written")
-            }
-            writeBigEndian(UInt64(ref), size: refSize)
+            writeReference(to: element, size: refSize)
         }
     }
 
@@ -194,18 +191,19 @@ extension Plist.Binary.Writer {
         let refSize = bytesNeeded(for: UInt64(objects.count))
 
         for member in members {
-            guard let keyRef = uniqueObjects[.string(member.key)] else {
-                preconditionFailure("Every object is registered in uniqueObjects before references are written")
-            }
-            writeBigEndian(UInt64(keyRef), size: refSize)
+            writeReference(to: .string(member.key), size: refSize)
         }
 
         for member in members {
-            guard let valueRef = uniqueObjects[member.value] else {
-                preconditionFailure("Every object is registered in uniqueObjects before references are written")
-            }
-            writeBigEndian(UInt64(valueRef), size: refSize)
+            writeReference(to: member.value, size: refSize)
         }
+    }
+
+    func writeReference(to value: Plist.Value, size: Int) {
+        guard let reference = uniqueObjects[value] else {
+            preconditionFailure()
+        }
+        writeBigEndian(UInt64(reference), size: size)
     }
 }
 
