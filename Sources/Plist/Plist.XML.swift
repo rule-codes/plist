@@ -1,6 +1,6 @@
 internal import Byte
 internal import IETF_RFC_4648
-internal import ISO_8601
+internal import ISO_8601_1
 public import XML
 
 extension Plist {
@@ -169,9 +169,9 @@ extension Plist.XML {
 
     private static func parseDate(_ text: String) throws(Plist.Error) -> Plist {
 
-        let dateTime: ISO.`8601`.DateTime
-        do throws(ISO.`8601`.DateTime.Parser.Error) {
-            dateTime = try ISO.`8601`.DateTime(text)
+        let dateTime: ISO.`8601`.`1`.DateTime
+        do throws(ISO.`8601`.`1`.DateTime.Parser.Error) {
+            dateTime = try ISO.`8601`.`1`.DateTime(text)
         } catch {
             throw .invalidDateFormat(text)
         }
@@ -276,16 +276,16 @@ extension Plist.XML {
         let nanoseconds = Int((secondsSinceRef - wholeSeconds) * 1_000_000_000)
         let secondOfDay = (unixSeconds % 86_400 + 86_400) % 86_400
 
-        let date: ISO.`8601`.CalendarDate
-        do throws(ISO.`8601`.CalendarDate.Error) {
-            date = try ISO.`8601`.CalendarDate(daysSinceUnixEpoch: (unixSeconds - secondOfDay) / 86_400)
+        let date: ISO.`8601`.`1`.CalendarDate
+        do throws(ISO.`8601`.`1`.CalendarDate.Error) {
+            date = try ISO.`8601`.`1`.CalendarDate(daysSinceUnixEpoch: (unixSeconds - secondOfDay) / 86_400)
         } catch {
             return nil
         }
 
-        let dateTime: ISO.`8601`.DateTime
-        do throws(ISO.`8601`.DateTime.Error) {
-            dateTime = try ISO.`8601`.DateTime(
+        let dateTime: ISO.`8601`.`1`.DateTime
+        do throws(ISO.`8601`.`1`.DateTime.Error) {
+            dateTime = try ISO.`8601`.`1`.DateTime(
                 date: date,
                 hour: secondOfDay / 3_600,
                 minute: secondOfDay % 3_600 / 60,
@@ -296,6 +296,6 @@ extension Plist.XML {
             return nil
         }
 
-        return ISO.`8601`.DateTime.Formatter.format(dateTime)
+        return ISO.`8601`.`1`.DateTime.Formatter.format(dateTime)
     }
 }

@@ -20,7 +20,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/xml", branch: "main"),
         .package(url: "https://github.com/rule-codes/index", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-4648", branch: "main"),
-        .package(url: "https://github.com/rule-codes/iso-8601", branch: "main"),
+        .package(url: "https://github.com/rule-codes/iso-8601-1", branch: "main"),
         .package(url: "https://github.com/rule-codes/standard-library-extensions", branch: "main"),
         .package(url: "https://github.com/rule-codes/stream", branch: "main"),
     ],
@@ -33,7 +33,7 @@ let package = Package(
                 .product(name: "Stream", package: "stream"),
                 .product(name: "Index", package: "index"),
                 .product(name: "IETF RFC 4648", package: "ietf-rfc-4648"),
-                .product(name: "ISO 8601", package: "iso-8601"),
+                .product(name: "ISO 8601-1", package: "iso-8601-1"),
             ]
         ),
         .target(name: "Plist Foundation Integration", dependencies: [.target(name: "Plist")]),
