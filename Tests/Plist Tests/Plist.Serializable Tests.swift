@@ -3,6 +3,11 @@ import Testing
 
 @Suite
 struct `Plist.Serializable Tests` {
+    enum Theme: String, Plist.Serializable {
+        case dark
+        case light
+    }
+
     static func roundTrip<Value: Plist.Serializable>(_ value: Value) throws(Plist.Error) -> Value {
         try Value(plistBytes: Value.serialize(value).serialize(format: .binary))
     }
@@ -15,6 +20,32 @@ struct `Plist.Serializable Tests` {
         #expect(try Self.roundTrip(1.5) == 1.5)
         #expect(try Self.roundTrip(true) == true)
         #expect(try Self.roundTrip(Plist.string("kept")) == .string("kept"))
+    }
+
+    @Test
+    func `every narrower integer survives at its limits`() throws {
+        #expect(try Self.roundTrip(Int8.min) == .min)
+        #expect(try Self.roundTrip(Int16.min) == .min)
+        #expect(try Self.roundTrip(Int32.min) == .min)
+        #expect(try Self.roundTrip(UInt8.max) == .max)
+        #expect(try Self.roundTrip(UInt16.max) == .max)
+        #expect(try Self.roundTrip(UInt32.max) == .max)
+    }
+
+    @Test
+    func `an integer outside the narrower type is refused`() {
+        #expect(throws: Plist.Error.typeMismatch(expected: "integer (within UInt8 range)", got: "256")) {
+            try UInt8.deserialize(.integer(256))
+        }
+    }
+
+    @Test
+    func `a raw-valued type is its raw value`() throws {
+        #expect(Theme.serialize(.dark) == .string("dark"))
+        #expect(try Theme.deserialize(.string("light")) == .light)
+        #expect(throws: Plist.Error.typeMismatch(expected: "Theme", got: "sepia")) {
+            try Theme.deserialize(.string("sepia"))
+        }
     }
 
     @Test

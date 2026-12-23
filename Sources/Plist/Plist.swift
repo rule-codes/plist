@@ -183,7 +183,7 @@ extension Plist {
 extension Plist {
 
     @usableFromInline
-    internal var typeName: String {
+    package var typeName: String {
         switch raw {
         case .string: return "string"
         case .integer: return "integer"

@@ -20,6 +20,54 @@ extension Plist.Serializable {
     }
 }
 
+extension Plist.Serializable where Self: FixedWidthInteger {
+    public static func deserialize(_ plist: Plist) throws(Plist.Error) -> Self {
+        let value = try Int64.deserialize(plist)
+        guard let result = Self(exactly: value) else {
+            throw .typeMismatch(expected: "integer (within \(Self.self) range)", got: "\(value)")
+        }
+        return result
+    }
+}
+
+extension Int8: Plist.Serializable {
+    public static func serialize(_ value: Self) -> Plist { .integer(Int64(value)) }
+}
+
+extension Int16: Plist.Serializable {
+    public static func serialize(_ value: Self) -> Plist { .integer(Int64(value)) }
+}
+
+extension Int32: Plist.Serializable {
+    public static func serialize(_ value: Self) -> Plist { .integer(Int64(value)) }
+}
+
+extension UInt8: Plist.Serializable {
+    public static func serialize(_ value: Self) -> Plist { .integer(Int64(value)) }
+}
+
+extension UInt16: Plist.Serializable {
+    public static func serialize(_ value: Self) -> Plist { .integer(Int64(value)) }
+}
+
+extension UInt32: Plist.Serializable {
+    public static func serialize(_ value: Self) -> Plist { .integer(Int64(value)) }
+}
+
+extension Plist.Serializable where Self: RawRepresentable, RawValue: Plist.Serializable {
+    public static func serialize(_ value: Self) -> Plist {
+        RawValue.serialize(value.rawValue)
+    }
+
+    public static func deserialize(_ plist: Plist) throws(Plist.Error) -> Self {
+        let raw = try RawValue.deserialize(plist)
+        guard let result = Self(rawValue: raw) else {
+            throw .typeMismatch(expected: "\(Self.self)", got: "\(raw)")
+        }
+        return result
+    }
+}
+
 extension Plist: Plist.Serializable {
     @inlinable
     public static func serialize(_ value: Plist) -> Plist {

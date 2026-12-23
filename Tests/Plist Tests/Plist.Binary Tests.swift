@@ -181,6 +181,20 @@ extension `Plist.Binary Tests` {
             #expect(Int64(parsed) == 12345)
         }
 
+        @Test(
+            arguments: [
+                (255, [0x10, 0xFF]),
+                (65535, [0x11, 0xFF, 0xFF]),
+                (4_294_967_295, [0x12, 0xFF, 0xFF, 0xFF, 0xFF]),
+                (-7, [0x13, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF9]),
+            ] as [(Int64, [UInt8])]
+        )
+        func `an integer below eight bytes is unsigned`(value: Int64, object: [UInt8]) throws {
+            let bytes = try Plist.integer(value).serialize(format: .binary)
+            #expect(Array(bytes.dropFirst(8).prefix(object.count)) == object)
+            #expect(try Plist.parse(bytes) == .integer(value))
+        }
+
         @Test
         func `Serialize and parse negative integer`() throws {
             let original = Plist.integer(-9999)

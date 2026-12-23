@@ -12,7 +12,8 @@ let package = Package(
         .visionOS(.v27),
     ],
     products: [
-        .library(name: "Plist", targets: ["Plist"])
+        .library(name: "Plist", targets: ["Plist"]),
+        .library(name: "Plist Foundation Integration", targets: ["Plist Foundation Integration"]),
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
@@ -33,6 +34,14 @@ let package = Package(
                 .product(name: "Index", package: "index"),
                 .product(name: "IETF RFC 4648", package: "ietf-rfc-4648"),
                 .product(name: "ISO 8601", package: "iso-8601"),
+            ]
+        ),
+        .target(name: "Plist Foundation Integration", dependencies: [.target(name: "Plist")]),
+        .testTarget(
+            name: "Plist Foundation Integration Tests",
+            dependencies: [
+                .target(name: "Plist"),
+                .target(name: "Plist Foundation Integration"),
             ]
         ),
         .testTarget(

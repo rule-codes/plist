@@ -299,18 +299,7 @@ extension Plist.Binary.Context {
             throw .integerOverflow
         }
 
-        let unsigned = try Self.readUnsignedInt(bytes, at: &index, size: size)
-
-        if size < 8 {
-            let signBit: UInt64 = 1 << (size * 8 - 1)
-            if unsigned & signBit != 0 {
-
-                let mask = UInt64.max << (size * 8)
-                return Int64(bitPattern: unsigned | mask)
-            }
-        }
-
-        return Int64(bitPattern: unsigned)
+        return Int64(bitPattern: try Self.readUnsignedInt(bytes, at: &index, size: size))
     }
 
     func readBytes(at index: inout Bytes.Index, count: Int) throws(Plist.Error) -> [UInt8] {

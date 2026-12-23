@@ -111,24 +111,11 @@ extension Plist.Binary.Writer {
     func writeInteger(_ value: Int64) {
         let unsigned = UInt64(bitPattern: value)
         let size: Int =
-            if value >= 0 {
-                if unsigned <= 0xFF {
-                    1
-                } else if unsigned <= 0xFFFF {
-                    2
-                } else if unsigned <= 0xFFFF_FFFF {
-                    4
-                } else {
-                    8
-                }
-            } else if value >= Int8.min {
-                1
-            } else if value >= Int16.min {
-                2
-            } else if value >= Int32.min {
-                4
-            } else {
-                8
+            switch unsigned {
+            case ...0xFF: 1
+            case ...0xFFFF: 2
+            case ...0xFFFF_FFFF: 4
+            default: 8
             }
 
         let sizeCode: UInt8 =
