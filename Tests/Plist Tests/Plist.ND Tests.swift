@@ -91,7 +91,7 @@ extension `Plist.ND Tests` {
             let input = bytes(#"<?xml version="1.0"?><plist version="1.0"><string>a"# + "\r" + #"b</string></plist>"# + "\n")
             #expect(await Stream.Laws.finish(pair.first.writer, sending: input) == nil)
             var messages = Messages(pair.second.reader, Plist.ND.decoder, limit: 4096)
-            #expect(try await messages.next() == .success(.string("a\rb")))
+            #expect(try await messages.next() == .success(.string("a\nb")))
             #expect(try await messages.next() == nil)
         }
     }
