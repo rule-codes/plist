@@ -238,7 +238,7 @@ extension Plist.XML {
             return XML.element("data", text: base64String)
 
         case .date(let secondsSinceRef):
-            guard let text = formatDate(secondsSinceRef) else {
+            guard let text = format(date: secondsSinceRef) else {
                 throw .unrepresentableInXML("date \(secondsSinceRef) seconds since 2001-01-01")
             }
             return XML.element("date", text: text)
@@ -265,7 +265,7 @@ extension Plist.XML {
 }
 
 extension Plist.XML {
-    public static func formatDate(_ secondsSinceRef: Double) -> String? {
+    public static func format(date secondsSinceRef: Double) -> String? {
 
         let wholeSeconds = secondsSinceRef.rounded(.down)
         guard let whole = Int(exactly: wholeSeconds) else { return nil }
