@@ -164,8 +164,7 @@ extension Plist.XML {
 
 extension Plist.XML {
 
-    @usableFromInline
-    static let appleReferenceEpochOffset: Int = 978_307_200
+    public static let appleReferenceEpochOffset: Int = 978_307_200
 
     private static func parseDate(_ text: String) throws(Plist.Error) -> Plist {
 
@@ -266,7 +265,7 @@ extension Plist.XML {
 }
 
 extension Plist.XML {
-    private static func formatDate(_ secondsSinceRef: Double) -> String? {
+    public static func formatDate(_ secondsSinceRef: Double) -> String? {
 
         let wholeSeconds = secondsSinceRef.rounded(.down)
         guard let whole = Int(exactly: wholeSeconds) else { return nil }
