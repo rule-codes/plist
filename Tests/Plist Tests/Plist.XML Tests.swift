@@ -179,6 +179,14 @@ extension `Plist.XML Tests` {
             #expect(String(plist.user.tags[0]) == "swift")
             #expect(String(plist.user.tags[1]) == "plist")
         }
+
+        @Test(arguments: ["<key></key>", "<key/>"])
+        func `Parse empty dictionary key`(key: String) throws {
+            let xml = "<plist version=\"1.0\"><dict>\(key)<string>value</string></dict></plist>"
+
+            let plist = try Plist.XML.parse(xml)
+            #expect(String(plist[""]) == "value")
+        }
     }
 }
 
@@ -292,6 +300,15 @@ extension `Plist.XML Tests` {
             let xml = String(decoding: try Plist.XML.serialize(plist), as: UTF8.self)
 
             #expect(xml.contains("<date>2001-01-01T00:00:00"))
+        }
+
+        @Test
+        func `Round-trip an empty dictionary key`() throws {
+            let original: Plist = ["": "value"]
+
+            let parsed = try Plist.XML.parse(try Plist.XML.serialize(original))
+
+            #expect(parsed == original)
         }
 
         @Test

@@ -141,10 +141,6 @@ extension Plist.XML {
             }
 
             let key = String(keyElement)
-            guard !key.isEmpty else {
-                throw .missingRequiredElement("key text")
-            }
-
             index += 1
 
             guard index < children.count else {
