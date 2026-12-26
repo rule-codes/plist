@@ -28,7 +28,7 @@ extension Plist {
 
     @inlinable
     public static func integer(_ value: Int64) -> Plist {
-        Plist(.integer(value))
+        Plist(.integer(Int128(value)))
     }
 
     @inlinable
@@ -215,7 +215,7 @@ extension Plist: ExpressibleByBooleanLiteral {
 extension Plist: ExpressibleByIntegerLiteral {
     @inlinable
     public init(integerLiteral value: Int) {
-        self.raw = .integer(Int64(value))
+        self.raw = .integer(Int128(value))
     }
 }
 

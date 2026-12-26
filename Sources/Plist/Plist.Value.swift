@@ -4,7 +4,7 @@ extension Plist {
 
         case string(String)
 
-        case integer(Int64)
+        case integer(Int128)
 
         case real(Double)
 
@@ -126,7 +126,7 @@ extension Plist.Value: ExpressibleByBooleanLiteral {
 extension Plist.Value: ExpressibleByIntegerLiteral {
     @inlinable
     public init(integerLiteral value: Int) {
-        self = .integer(Int64(value))
+        self = .integer(Int128(value))
     }
 }
 

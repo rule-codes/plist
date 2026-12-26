@@ -11,14 +11,14 @@ extension Plist {
 extension Plist.XML {
 
     public static func parse(_ string: String) throws(Plist.Error) -> Plist {
-        let doc: XML.Document
-        do throws(XML.Error) {
-            doc = try XML.parse(removingDoctype(string))
+        let document: W3C.XML.Document
+        do throws(W3C.XML.Parse.Error) {
+            document = try W3C.XML.Document(removingDoctype(string))
         } catch {
             throw .invalidXML(message: "\(error)", line: 0, column: 0)
         }
 
-        return try parseDocument(doc)
+        return try parseDocument(document)
     }
 
     private static func removingDoctype(_ string: String) -> String {
@@ -45,78 +45,120 @@ extension Plist.XML {
         _ bytes: Bytes
     ) throws(Plist.Error) -> Plist
     where Bytes: Swift.Collection<UInt8>, Bytes: Sendable {
-        try parse(String(decoding: bytes, as: UTF8.self))
+        if let text = Plist.Encoding(of: bytes).text(of: bytes) {
+            return try parse(text)
+        }
+
+        let document: W3C.XML.Document
+        do throws(W3C.XML.Parse.Error) {
+            document = try W3C.XML.Document(bytes)
+        } catch {
+            throw .invalidXML(message: "\(error)", line: 0, column: 0)
+        }
+        return try parseDocument(document)
     }
 }
 
 extension Plist.XML {
-    private static func parseDocument(_ doc: XML.Document) throws(Plist.Error) -> Plist {
-        let root = doc.root
+    private static func parseDocument(_ document: W3C.XML.Document) throws(Plist.Error) -> Plist {
+        let root = document.root
 
-        guard root.element.name == "plist" else {
-            throw .unexpectedElement(expected: "plist", got: root.element.name)
+        guard root.name.qualified == "plist" else {
+            return Plist(try parseElement(root))
         }
 
-        let children = root.children()
+        let children = try elements(of: root)
         guard let content = children.first else {
             throw .missingRequiredElement("plist content")
         }
+        guard children.count == 1 else {
+            throw .unexpectedElement(expected: "one plist object", got: children[1].name.qualified)
+        }
 
-        return try parseElement(content)
+        return Plist(try parseElement(content))
+    }
+
+    private static func elements(of element: W3C.XML.Element) throws(Plist.Error) -> [W3C.XML.Element] {
+        var elements: [W3C.XML.Element] = []
+        for content in element.content {
+            switch content {
+            case .element(let child):
+                elements.append(child)
+
+            case .text(let text) where text.utf8.allSatisfy(isSpace):
+                continue
+
+            case .text, .cdata:
+                throw .unexpectedElement(expected: "element", got: "text")
+
+            case .comment, .instruction:
+                continue
+            }
+        }
+        return elements
+    }
+
+    private static func text(of element: W3C.XML.Element) throws(Plist.Error) -> String {
+        var result = ""
+        for content in element.content {
+            switch content {
+            case .text(let text), .cdata(let text):
+                result += text
+
+            case .element(let child):
+                throw .unexpectedElement(expected: "text", got: child.name.qualified)
+
+            case .comment, .instruction:
+                continue
+            }
+        }
+        return result
+    }
+
+    private static func isSpace(_ byte: UInt8) -> Bool {
+        byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D
     }
 }
 
 extension Plist.XML {
-    private static func parseElement(_ element: XML) throws(Plist.Error) -> Plist {
-        let name = element.element.name
+    private static func parseElement(_ element: W3C.XML.Element) throws(Plist.Error) -> Plist.Value {
+        let name = element.name.qualified
 
         switch name {
         case "string":
-            return Plist(.string(String(element)))
+            return .string(try text(of: element))
 
         case "integer":
-            let text = String(element)
-            guard !text.isEmpty, let value = Int64(text) else {
-                throw .typeMismatch(expected: "integer", got: text.isEmpty ? "empty" : text)
-            }
-            return Plist(.integer(value))
+            return .integer(try parseInteger(try text(of: element)))
 
         case "real":
-            let text = String(element)
-            guard !text.isEmpty, let value = Double(text) else {
-                throw .typeMismatch(expected: "real", got: text.isEmpty ? "empty" : text)
+            return .real(try parseReal(try text(of: element)))
+
+        case "true", "false":
+            guard try text(of: element).isEmpty else {
+                throw .typeMismatch(expected: "empty \(name)", got: "text")
             }
-            return Plist(.real(value))
-
-        case "true":
-            return Plist(.bool(true))
-
-        case "false":
-            return Plist(.bool(false))
+            return .bool(name == "true")
 
         case "data":
-            let text = element.text.all
-
-            let stripped = text.filter { !$0.isWhitespace }
-            guard let bytes = IETF.RFC.`4648`.Base64.decode(stripped) else {
+            guard let bytes = IETF.RFC.`4648`.Base64.decode(try text(of: element), strictness: .lenient) else {
                 throw .invalidBase64Data
             }
-            return Plist(.data(bytes.map(\.underlying)))
+            return .data(bytes.map(\.underlying))
 
         case "date":
-            let text = String(element)
-            guard !text.isEmpty else {
+            let written = try text(of: element)
+            guard !written.isEmpty else {
                 throw .invalidDateFormat("empty")
             }
-            return try parseDate(text)
+            return .date(try parseDate(written))
 
         case "array":
-            var elements: [Plist.Value] = []
-            for child in element.children() {
-                let parsed = try parseElement(child)
-                elements.append(parsed.value)
+            var values: [Plist.Value] = []
+            for child in try elements(of: element) {
+                values.append(try parseElement(child))
             }
-            return Plist(.array(elements))
+            return .array(values)
 
         case "dict":
             return try parseDictionary(element)
@@ -125,36 +167,67 @@ extension Plist.XML {
             throw .unexpectedElement(expected: "plist element", got: name)
         }
     }
+
+    private static func parseInteger(_ written: String) throws(Plist.Error) -> Int128 {
+        let fault = Plist.Error.typeMismatch(expected: "integer", got: written.isEmpty ? "empty" : written)
+        var rest = written.utf8.drop(while: isSpace)
+        let minus = UInt8(ascii: "-")
+        let plus = UInt8(ascii: "+")
+        let isNegative = rest.first == minus
+        if isNegative || rest.first == plus {
+            rest = rest.dropFirst().drop(while: isSpace)
+        }
+        var radix = 10
+        if rest.starts(with: "0x".utf8) || rest.starts(with: "0X".utf8) {
+            radix = 16
+            rest = rest.dropFirst(2)
+        }
+        guard rest.first != plus, rest.first != minus,
+            let magnitude = UInt64(String(Substring(rest)), radix: radix)
+        else { throw fault }
+        let value = isNegative ? -Int128(magnitude) : Int128(magnitude)
+        guard value >= Int128(Int64.min) else { throw fault }
+        return value
+    }
+
+    private static func parseReal(_ written: String) throws(Plist.Error) -> Double {
+        let fault = Plist.Error.typeMismatch(expected: "real", got: written.isEmpty ? "empty" : written)
+        let rest = String(Substring(written.utf8.drop(while: isSpace)))
+        let lowercased = rest.lowercased()
+        let isSigned = lowercased.hasPrefix("+") || lowercased.hasPrefix("-")
+        guard lowercased.allSatisfy({ "0123456789+-.einfaty".contains($0) }),
+            !(isSigned && lowercased.dropFirst() == "nan"),
+            let value = Double(rest)
+        else { throw fault }
+        return value
+    }
 }
 
 extension Plist.XML {
-    private static func parseDictionary(_ element: XML) throws(Plist.Error) -> Plist {
-        var members: [(key: String, value: Plist.Value)] = []
-        let children = element.children()
+    private static func parseDictionary(_ element: W3C.XML.Element) throws(Plist.Error) -> Plist.Value {
+        var members = Plist.Members()
+        let children = try elements(of: element)
 
         var index = 0
         while index < children.count {
             let keyElement = children[index]
 
-            guard keyElement.element.name == "key" else {
-                throw .unexpectedElement(expected: "key", got: keyElement.element.name)
+            guard keyElement.name.qualified == "key" else {
+                throw .unexpectedElement(expected: "key", got: keyElement.name.qualified)
             }
 
-            let key = String(keyElement)
+            let key = try text(of: keyElement)
             index += 1
 
             guard index < children.count else {
                 throw .missingRequiredElement("value for key '\(key)'")
             }
 
-            let valueElement = children[index]
-            let parsedValue = try parseElement(valueElement)
-            members.append((key: key, value: parsedValue.value))
-
+            members.set(key, try parseElement(children[index]))
             index += 1
         }
 
-        return Plist(.dictionary(members))
+        return .dictionary(members.list)
     }
 }
 
@@ -162,7 +235,7 @@ extension Plist.XML {
 
     public static let appleReferenceEpochOffset: Int = 978_307_200
 
-    private static func parseDate(_ text: String) throws(Plist.Error) -> Plist {
+    private static func parseDate(_ text: String) throws(Plist.Error) -> Double {
 
         let dateTime: ISO.`8601`.`1`.DateTime
         do throws(ISO.`8601`.`1`.DateTime.Parser.Error) {
@@ -176,11 +249,9 @@ extension Plist.XML {
             + dateTime.hour * 3_600 + dateTime.minute * 60 + dateTime.second
             - dateTime.offset.seconds
         let nanoseconds = dateTime.nanoseconds
-        let appleSeconds =
+        return
             Double(unixSeconds - appleReferenceEpochOffset)
             + Double(nanoseconds) / 1_000_000_000
-
-        return Plist(.date(appleSeconds))
     }
 }
 
@@ -218,6 +289,9 @@ extension Plist.XML {
             return XML.element("string", text: text)
 
         case .integer(let number):
+            guard Int64(exactly: number) != nil || UInt64(exactly: number) != nil else {
+                throw .unrepresentableInXML("integer \(number)")
+            }
             return XML.element("integer", text: String(number))
 
         case .real(let number):

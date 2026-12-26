@@ -11,8 +11,6 @@ extension Plist.Binary.Marker {
 
     static let boolTrue: UInt8 = 0x09
 
-    static let fill: UInt8 = 0x0F
-
     static let integerType: UInt8 = 0x10
 
     static let real4: UInt8 = 0x22

@@ -108,8 +108,15 @@ extension Plist.Binary.Writer {
 }
 
 extension Plist.Binary.Writer {
-    func writeInteger(_ value: Int64) {
-        let unsigned = UInt64(bitPattern: value)
+    func writeInteger(_ value: Int128) {
+        guard Int64(exactly: value) != nil else {
+            bytes.append(Plist.Binary.Marker.integerType | 4)
+            writeBigEndian(UInt64(truncatingIfNeeded: value >> 64), size: 8)
+            writeBigEndian(UInt64(truncatingIfNeeded: value), size: 8)
+            return
+        }
+
+        let unsigned = UInt64(truncatingIfNeeded: value)
         let size: Int =
             switch unsigned {
             case ...0xFF: 1
@@ -200,7 +207,7 @@ extension Plist.Binary.Writer {
             bytes.append(marker | UInt8(length))
         } else {
             bytes.append(marker | Plist.Binary.Marker.extendedLength)
-            writeInteger(Int64(length))
+            writeInteger(Int128(length))
         }
     }
 }

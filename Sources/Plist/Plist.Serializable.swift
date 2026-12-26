@@ -124,7 +124,10 @@ extension Int64: Plist.Serializable {
         guard case .integer(let value) = plist.raw else {
             throw .typeMismatch(expected: "integer", got: plist.typeName)
         }
-        return value
+        guard let result = Int64(exactly: value) else {
+            throw .typeMismatch(expected: "integer (within Int64 range)", got: "\(value)")
+        }
+        return result
     }
 }
 

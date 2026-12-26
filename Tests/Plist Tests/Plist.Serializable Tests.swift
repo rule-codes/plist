@@ -102,7 +102,7 @@ struct `Plist.Serializable Tests` {
     @Test
     func `bytes in no known format are refused`() {
         #expect(throws: Plist.Error.unknownFormat) {
-            try Plist.parse(Array("nothing".utf8))
+            try Plist.parse(Array("no thing".utf8))
         }
     }
 
