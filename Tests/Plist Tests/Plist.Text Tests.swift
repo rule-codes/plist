@@ -44,3 +44,42 @@ struct `Plist.Text Tests` {
         #expect(try Plist.parse(mark + body).value == expected)
     }
 }
+
+extension `Plist.Text Tests` {
+    @Test(arguments: [
+        (#""\a\b\f\n\r\v\t""#, "\u{07}\u{08}\u{0C}\n\r\u{0B}\t"),
+        (#""\18\0601\U41g\U263a0""#, "\u{01}8" + "01" + "Ag" + "☺0"),
+        (#""\q\\\é""#, "q\\é"),
+        ("\"a'b\"", "a'b"),
+        ("'a\u{1F600}'", "a\u{1F600}"),
+    ])
+    func `quoted text is read`(text: String, value: String) throws {
+        #expect(try Plist.parse(Array(text.utf8)).value == .string(value))
+    }
+
+    @Test(arguments: [
+        ("// c\u{2028}a", Plist.Value.string("a")),
+        ("/* * / */a /**/", "a"),
+        ("a // c", "a"),
+        ("/a/b", "/a/b"),
+        ("a /* open", "a"),
+        ("{ a = b ; \n c = ( d , e ) ; } ", .dictionary([("a", "b"), ("c", .array(["d", "e"]))])),
+        ("< 0f\tBD >", .data([0x0F, 0xBD])),
+        ("(<09afAF>)", .array([.data([0x09, 0xAF, 0xAF])])),
+        ("a = b; 'c", .dictionary([("a", "b")])),
+        ("a ; b ;", .dictionary([("a", "a"), ("b", "b")])),
+    ])
+    func `space and comments are skipped`(text: String, value: Plist.Value) throws {
+        #expect(try Plist.parse(Array(text.utf8)).value == value)
+    }
+
+    @Test(arguments: ["\"a\\", "(<0", "(<0g>)", "(<0:>)", "(</0>)", "(<@0>)", "(<G0>)", "(<`0>)", "(<\u{FF10}0>)", "{a = b;", "(a b)", "\"", "{a b}"])
+    func `text that ends or breaks early is refused`(text: String) {
+        #expect(throws: Plist.Error.unknownFormat) { try Plist.parse(Array(text.utf8)) }
+    }
+
+    @Test
+    func `UTF-16 of an odd length is refused`() {
+        #expect(throws: Plist.Error.unknownFormat) { try Plist.parse([0xFE, 0xFF, 0, 0x61, 0]) }
+    }
+}

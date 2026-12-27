@@ -13,11 +13,14 @@ extension Plist.ND {
     }
 
     static func parse(_ line: Span<Byte>) throws(Plist.Error) -> Plist {
-        let binary: [UInt8] = [0x62, 0x70, 0x6C, 0x69, 0x73, 0x74]
-        if line.count >= binary.count, binary.indices.allSatisfy({ line[$0].bitPattern == binary[$0] }) {
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(line.count)
+        for index in line.indices {
+            bytes.append(line[index].bitPattern)
+        }
+        guard !bytes.starts(with: Plist.Binary.magic) else {
             throw .unknownFormat
         }
-        let bytes = line.indices.map { line[$0].bitPattern }
         return try Plist.XML.parse(bytes)
     }
 }

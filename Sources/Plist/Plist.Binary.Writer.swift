@@ -2,80 +2,74 @@ extension Plist.Binary {
 
     final class Writer {
         var bytes: [UInt8] = []
-        var objects: [Plist.Value] = []
-        var objectOffsets: [Int] = []
-        var uniqueObjects: [Plist.Value: Int] = [:]
+        var objects: [(value: Plist.Value, references: [UInt64])] = []
+        var uniqueObjects: [Plist.Value: UInt64] = [:]
     }
 }
 
 extension Plist.Binary.Writer {
     func write(_ plist: Plist) {
 
-        let rootIndex = collectObjects(plist.value)
+        let root = collectObjects(plist.value)
+        let referenceExponent = Self.exponent(of: UInt64(objects.count))
 
-        writeHeader()
+        bytes.append(contentsOf: Plist.Binary.magic)
+        bytes.append(contentsOf: [0x30, 0x30])
 
+        var offsets: [UInt64] = []
+        offsets.reserveCapacity(objects.count)
         for object in objects {
-            objectOffsets.append(bytes.count)
-            writeObject(object)
+            offsets.append(UInt64(bytes.count))
+            writeObject(object.value, references: object.references, exponent: referenceExponent)
         }
 
-        let offsetTableOffset = bytes.count
-        let offsetSize = bytesNeeded(for: UInt64(bytes.count))
-        for offset in objectOffsets {
-            writeBigEndian(UInt64(offset), size: offsetSize)
+        let tableOffset = UInt64(bytes.count)
+        let offsetExponent = Self.exponent(of: tableOffset)
+        for offset in offsets {
+            writeBigEndian(offset, exponent: offsetExponent)
         }
 
-        writeTrailer(
-            offsetSize: offsetSize,
-            objectRefSize: bytesNeeded(for: UInt64(objects.count)),
-            numObjects: UInt64(objects.count),
-            topObject: UInt64(rootIndex),
-            offsetTableOffset: UInt64(offsetTableOffset)
-        )
+        bytes.append(contentsOf: [0, 0, 0, 0, 0, 0, 1 << offsetExponent, 1 << referenceExponent])
+        writeBigEndian(UInt64(objects.count), exponent: 3)
+        writeBigEndian(root, exponent: 3)
+        writeBigEndian(tableOffset, exponent: 3)
     }
 }
 
 extension Plist.Binary.Writer {
-    func collectObjects(_ value: Plist.Value) -> Int {
+    func collectObjects(_ value: Plist.Value) -> UInt64 {
 
-        if let existingIndex = uniqueObjects[value] {
-            return existingIndex
+        if let existing = uniqueObjects[value] {
+            return existing
         }
 
         let index = objects.count
-        objects.append(value)
-        uniqueObjects[value] = index
+        objects.append((value: value, references: []))
+        uniqueObjects[value] = UInt64(index)
 
+        var references: [UInt64] = []
         switch value {
         case .array(let elements):
-            for element in elements {
-                _ = collectObjects(element)
-            }
+            references = elements.map(collectObjects)
 
         case .dictionary(let members):
+            references.reserveCapacity(members.count * 2)
             for member in members {
-                _ = collectObjects(.string(member.key))
-                _ = collectObjects(member.value)
+                references.append(collectObjects(.string(member.key)))
+                references.append(collectObjects(member.value))
             }
 
         default:
             break
         }
+        objects[index].references = references
 
-        return index
+        return UInt64(index)
     }
 }
 
 extension Plist.Binary.Writer {
-    func writeHeader() {
-
-        bytes.append(contentsOf: [0x62, 0x70, 0x6C, 0x69, 0x73, 0x74, 0x30, 0x30])
-    }
-}
-
-extension Plist.Binary.Writer {
-    func writeObject(_ value: Plist.Value) {
+    func writeObject(_ value: Plist.Value, references: [UInt64], exponent: UInt8) {
         switch value {
         case .null:
             bytes.append(Plist.Binary.Marker.null)
@@ -87,22 +81,34 @@ extension Plist.Binary.Writer {
             writeInteger(number)
 
         case .real(let number):
-            writeReal(number)
+            bytes.append(Plist.Binary.Marker.real8)
+            writeBigEndian(number.bitPattern, exponent: 3)
 
         case .date(let seconds):
-            writeDate(seconds)
+            bytes.append(Plist.Binary.Marker.date)
+            writeBigEndian(seconds.bitPattern, exponent: 3)
 
         case .data(let data):
-            writeData(data)
+            writeMarker(Plist.Binary.Marker.dataType, length: data.count)
+            bytes.append(contentsOf: data)
 
         case .string(let text):
             writeString(text)
 
         case .array(let elements):
-            writeArray(elements)
+            writeMarker(Plist.Binary.Marker.arrayType, length: elements.count)
+            for element in references {
+                writeBigEndian(element, exponent: exponent)
+            }
 
         case .dictionary(let members):
-            writeDictionary(members)
+            writeMarker(Plist.Binary.Marker.dictType, length: members.count)
+            for (place, key) in references.enumerated() where place.isMultiple(of: 2) {
+                writeBigEndian(key, exponent: exponent)
+            }
+            for (place, value) in references.enumerated() where !place.isMultiple(of: 2) {
+                writeBigEndian(value, exponent: exponent)
+            }
         }
     }
 }
@@ -111,45 +117,15 @@ extension Plist.Binary.Writer {
     func writeInteger(_ value: Int128) {
         guard Int64(exactly: value) != nil else {
             bytes.append(Plist.Binary.Marker.integerType | 4)
-            writeBigEndian(UInt64(truncatingIfNeeded: value >> 64), size: 8)
-            writeBigEndian(UInt64(truncatingIfNeeded: value), size: 8)
+            writeBigEndian(UInt64(truncatingIfNeeded: value >> 64), exponent: 3)
+            writeBigEndian(UInt64(truncatingIfNeeded: value), exponent: 3)
             return
         }
 
         let unsigned = UInt64(truncatingIfNeeded: value)
-        let size: Int =
-            switch unsigned {
-            case ...0xFF: 1
-            case ...0xFFFF: 2
-            case ...0xFFFF_FFFF: 4
-            default: 8
-            }
-
-        let sizeCode: UInt8 =
-            switch size {
-            case 1: 0
-            case 2: 1
-            case 4: 2
-            default: 3
-            }
-
-        bytes.append(Plist.Binary.Marker.integerType | sizeCode)
-        writeBigEndian(unsigned, size: size)
-    }
-
-    func writeReal(_ value: Double) {
-        bytes.append(Plist.Binary.Marker.real8)
-        writeBigEndian(value.bitPattern, size: 8)
-    }
-
-    func writeDate(_ seconds: Double) {
-        bytes.append(Plist.Binary.Marker.date)
-        writeBigEndian(seconds.bitPattern, size: 8)
-    }
-
-    func writeData(_ data: [UInt8]) {
-        writeMarkerWithLength(Plist.Binary.Marker.dataType, length: data.count)
-        bytes.append(contentsOf: data)
+        let exponent = Self.exponent(of: unsigned)
+        bytes.append(Plist.Binary.Marker.integerType | exponent)
+        writeBigEndian(unsigned, exponent: exponent)
     }
 
     func writeString(_ text: String) {
@@ -157,12 +133,12 @@ extension Plist.Binary.Writer {
         let isASCII = text.utf8.allSatisfy { $0 < 128 }
 
         if isASCII {
-            writeMarkerWithLength(Plist.Binary.Marker.asciiType, length: text.utf8.count)
+            writeMarker(Plist.Binary.Marker.asciiType, length: text.utf8.count)
             bytes.append(contentsOf: text.utf8)
         } else {
 
             let utf16 = Array(text.utf16)
-            writeMarkerWithLength(Plist.Binary.Marker.unicodeType, length: utf16.count)
+            writeMarker(Plist.Binary.Marker.unicodeType, length: utf16.count)
             for codeUnit in utf16 {
                 bytes.append(UInt8(codeUnit >> 8))
                 bytes.append(UInt8(codeUnit & 0xFF))
@@ -170,39 +146,7 @@ extension Plist.Binary.Writer {
         }
     }
 
-    func writeArray(_ elements: [Plist.Value]) {
-        writeMarkerWithLength(Plist.Binary.Marker.arrayType, length: elements.count)
-
-        let refSize = bytesNeeded(for: UInt64(objects.count))
-        for element in elements {
-            writeReference(to: element, size: refSize)
-        }
-    }
-
-    func writeDictionary(_ members: [(key: String, value: Plist.Value)]) {
-        writeMarkerWithLength(Plist.Binary.Marker.dictType, length: members.count)
-
-        let refSize = bytesNeeded(for: UInt64(objects.count))
-
-        for member in members {
-            writeReference(to: .string(member.key), size: refSize)
-        }
-
-        for member in members {
-            writeReference(to: member.value, size: refSize)
-        }
-    }
-
-    func writeReference(to value: Plist.Value, size: Int) {
-        guard let reference = uniqueObjects[value] else {
-            preconditionFailure()
-        }
-        writeBigEndian(UInt64(reference), size: size)
-    }
-}
-
-extension Plist.Binary.Writer {
-    func writeMarkerWithLength(_ marker: UInt8, length: Int) {
+    func writeMarker(_ marker: UInt8, length: Int) {
         if length < 15 {
             bytes.append(marker | UInt8(length))
         } else {
@@ -210,47 +154,16 @@ extension Plist.Binary.Writer {
             writeInteger(Int128(length))
         }
     }
-}
 
-extension Plist.Binary.Writer {
-    func writeBigEndian(_ value: UInt64, size: Int) {
-        for i in stride(from: size - 1, through: 0, by: -1) {
-            bytes.append(UInt8((value >> (i * 8)) & 0xFF))
+    func writeBigEndian(_ value: UInt64, exponent: UInt8) {
+        let bitCount = 8 << exponent
+        for shift in stride(from: 56, through: 0, by: -8) where shift < bitCount {
+            bytes.append(UInt8(truncatingIfNeeded: value >> shift))
         }
     }
-}
 
-extension Plist.Binary.Writer {
-    func writeTrailer(
-        offsetSize: Int,
-        objectRefSize: Int,
-        numObjects: UInt64,
-        topObject: UInt64,
-        offsetTableOffset: UInt64
-    ) {
-
-        bytes.append(contentsOf: [0, 0, 0, 0, 0])
-
-        bytes.append(0)
-
-        bytes.append(UInt8(offsetSize))
-
-        bytes.append(UInt8(objectRefSize))
-
-        writeBigEndian(numObjects, size: 8)
-
-        writeBigEndian(topObject, size: 8)
-
-        writeBigEndian(offsetTableOffset, size: 8)
-    }
-}
-
-extension Plist.Binary.Writer {
-    func bytesNeeded(for value: UInt64) -> Int {
-        if value == 0 { return 1 }
-        if value <= 0xFF { return 1 }
-        if value <= 0xFFFF { return 2 }
-        if value <= 0xFFFF_FFFF { return 4 }
-        return 8
+    static func exponent(of value: UInt64) -> UInt8 {
+        let significant = 64 - value.leadingZeroBitCount
+        return (significant > 8 ? 1 : 0) + (significant > 16 ? 1 : 0) + (significant > 32 ? 1 : 0)
     }
 }

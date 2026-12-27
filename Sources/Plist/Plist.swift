@@ -13,6 +13,11 @@ public struct Plist: Sendable, Hashable {
 
 extension Plist {
 
+    static var depth: Int { 512 }
+}
+
+extension Plist {
+
     @inlinable
     public var value: Value {
         raw

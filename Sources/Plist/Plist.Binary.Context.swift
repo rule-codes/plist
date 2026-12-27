@@ -1,14 +1,14 @@
 extension Plist.Binary {
 
-    final class Context<Bytes: Swift.Collection<UInt8>> {
-        let bytes: Bytes
+    final class Context {
+        let bytes: [UInt8]
         let trailer: Trailer
-        let offsets: [UInt64]
-        var parsedObjects: [UInt64: Plist.Value] = [:]
+        let offsets: [Int]
+        var parsedObjects: [UInt64: (value: Plist.Value, height: Int)] = [:]
 
         var objectsInProgress: Set<UInt64> = []
 
-        init(_ bytes: Bytes) throws(Plist.Error) {
+        init(_ bytes: [UInt8]) throws(Plist.Error) {
             self.bytes = bytes
 
             try Self.validateMagic(bytes)
@@ -22,31 +22,19 @@ extension Plist.Binary {
 
 extension Plist.Binary.Context {
     func parseRoot() throws(Plist.Error) -> Plist {
-        let rootIndex = trailer.topObject
-        let value = try parseObject(at: rootIndex)
-        return Plist(value)
+        Plist(try parseObject(at: trailer.topObject).value)
     }
 }
 
-private let _binaryPlistMagic: [UInt8] = [0x62, 0x70, 0x6C, 0x69, 0x73, 0x74]
-
 extension Plist.Binary.Context {
-    static func validateMagic(_ bytes: Bytes) throws(Plist.Error) {
-        guard bytes.count >= 8 else {
+    static func validateMagic(_ bytes: [UInt8]) throws(Plist.Error) {
+        guard bytes.count >= 8, bytes.starts(with: Plist.Binary.magic) else {
             throw .invalidMagic
         }
 
-        var index = bytes.startIndex
-        for expected in _binaryPlistMagic {
-            guard bytes[index] == expected else {
-                throw .invalidMagic
-            }
-            index = bytes.index(after: index)
-        }
-
-        let v0 = bytes[index]
-        index = bytes.index(after: index)
-        let v1 = bytes[index]
+        var source = Plist.Binary.Source(bytes.dropFirst(6))
+        let v0 = try source.byte()
+        let v1 = try source.byte()
 
         guard v0 == 0x30 else {
             throw .unsupportedVersion("\(v0)\(v1)")
@@ -60,48 +48,40 @@ extension Plist.Binary.Context {
 
 extension Plist.Binary.Context {
     static func parseOffsetTable(
-        _ bytes: Bytes,
+        _ bytes: [UInt8],
         trailer: Plist.Binary.Trailer
-    ) throws(Plist.Error) -> [UInt64] {
-        let offsetIntSize = Int(trailer.offsetIntSize)
-
-        guard let numObjects = Int(exactly: trailer.numObjects) else {
-            throw .integerOverflow
-        }
-        guard let tableOffset = Int(exactly: trailer.offsetTableOffset) else {
+    ) throws(Plist.Error) -> [Int] {
+        guard let numObjects = Int(exactly: trailer.numObjects),
+            let tableOffset = Int(exactly: trailer.offsetTableOffset)
+        else {
             throw .integerOverflow
         }
 
         guard trailer.topObject < trailer.numObjects,
             trailer.offsetTableOffset > 8,
             trailer.numObjects.leadingZeroBitCount >= 64 - 8 * Int(trailer.objectRefSize),
-            trailer.offsetTableOffset.leadingZeroBitCount >= 64 - 8 * offsetIntSize
+            trailer.offsetTableOffset.leadingZeroBitCount >= 64 - 8 * Int(trailer.offsetIntSize)
         else {
             throw .invalidTrailer
         }
 
-        let (tableByteCount, sizeOverflow) = numObjects.multipliedReportingOverflow(
-            by: offsetIntSize
-        )
-        guard !sizeOverflow else {
-            throw .integerOverflow
-        }
-        let (tableEnd, endOverflow) = tableOffset.addingReportingOverflow(tableByteCount)
-        guard !endOverflow else {
+        let tableByteCount = numObjects.multipliedReportingOverflow(by: Int(trailer.offsetIntSize))
+        let tableEnd = tableOffset.addingReportingOverflow(tableByteCount.partialValue)
+        guard !tableByteCount.overflow, !tableEnd.overflow else {
             throw .integerOverflow
         }
 
-        guard tableEnd == bytes.count - Plist.Binary.Trailer.size else {
+        let body = bytes.dropLast(Plist.Binary.Trailer.size)
+        guard tableEnd.partialValue == body.count else {
             throw .invalidTrailer
         }
 
-        var offsets: [UInt64] = []
+        var offsets: [Int] = []
         offsets.reserveCapacity(numObjects)
 
-        var index = bytes.index(bytes.startIndex, offsetBy: tableOffset)
+        var source = Plist.Binary.Source(body.dropFirst(tableOffset))
         for _ in 0..<numObjects {
-            let offset = try readUnsignedInt(bytes, at: &index, size: offsetIntSize)
-            guard offset < trailer.offsetTableOffset else {
+            guard let offset = Int(exactly: try source.unsigned(trailer.offsetIntSize)), offset < tableOffset else {
                 throw .invalidTrailer
             }
             offsets.append(offset)
@@ -112,33 +92,35 @@ extension Plist.Binary.Context {
 }
 
 extension Plist.Binary.Context {
-    func parseObject(at objectIndex: UInt64) throws(Plist.Error) -> Plist.Value {
+    func parseObject(at objectIndex: UInt64) throws(Plist.Error) -> (value: Plist.Value, height: Int) {
 
         if let cached = parsedObjects[objectIndex] {
+            guard objectsInProgress.count &+ cached.height <= Plist.depth else {
+                throw .invalidObjectReference(objectIndex)
+            }
             return cached
         }
 
-        guard objectsInProgress.insert(objectIndex).inserted else {
+        guard !objectsInProgress.contains(objectIndex) else {
             throw .circularReference
         }
+        guard objectIndex < offsets.count, objectsInProgress.count < Plist.depth else {
+            throw .invalidObjectReference(objectIndex)
+        }
+        let offset = offsets[Int(objectIndex)]
+        guard offset >= 8 else {
+            throw .invalidObjectReference(objectIndex)
+        }
+
+        objectsInProgress.insert(objectIndex)
         defer { objectsInProgress.remove(objectIndex) }
 
-        guard objectIndex < offsets.count else {
-            throw .invalidObjectReference(objectIndex)
-        }
-
-        guard let offset = Int(exactly: offsets[Int(objectIndex)]) else {
-            throw .integerOverflow
-        }
-        guard offset >= 8, offset < bytes.count else {
-            throw .invalidObjectReference(objectIndex)
-        }
-
-        var index = bytes.index(bytes.startIndex, offsetBy: offset)
-        let marker = bytes[index]
-        index = bytes.index(after: index)
+        var source = Plist.Binary.Source(bytes.dropFirst(offset))
+        let marker = try source.byte()
+        let lowNibble = Plist.Binary.Marker.lowNibble(marker)
 
         let value: Plist.Value
+        var height = 0
 
         switch marker {
 
@@ -151,139 +133,110 @@ extension Plist.Binary.Context {
         case Plist.Binary.Marker.boolTrue:
             value = .bool(true)
 
-        case 0x10...0x1F:
-            let sizeCode = Plist.Binary.Marker.lowNibble(marker)
-            let byteCount = 1 << Int(sizeCode)
-            let intValue = try readSignedInt(at: &index, size: byteCount)
-            value = .integer(intValue)
+        case 0x10...0x13:
+            value = .integer(Int128(Int64(bitPattern: try source.unsigned(1 << lowNibble))))
+
+        case 0x14:
+            value = .integer(try Self.wideInteger(&source))
+
+        case 0x15...0x1F:
+            throw .integerOverflow
 
         case Plist.Binary.Marker.real4:
-            let bits = try Self.readUnsignedInt(bytes, at: &index, size: 4)
-            let floatValue = Float(bitPattern: UInt32(bits))
-            value = .real(Double(floatValue))
+            value = .real(Double(Float(bitPattern: UInt32(truncatingIfNeeded: try source.unsigned(4)))))
 
         case Plist.Binary.Marker.real8:
-            let bits = try Self.readUnsignedInt(bytes, at: &index, size: 8)
-            let doubleValue = Double(bitPattern: bits)
-            value = .real(doubleValue)
+            value = .real(Double(bitPattern: try source.unsigned(8)))
 
         case Plist.Binary.Marker.date:
-            let bits = try Self.readUnsignedInt(bytes, at: &index, size: 8)
-            let dateValue = Double(bitPattern: bits)
-            value = .date(dateValue)
+            value = .date(Double(bitPattern: try source.unsigned(8)))
 
         case 0x40...0x4F:
-            let length = try readLength(marker: marker, at: &index)
-            let dataBytes = try readBytes(at: &index, count: length)
-            value = .data(dataBytes)
+            value = .data([UInt8](try source.bytes(try length(lowNibble, from: &source))))
 
         case 0x50...0x5F:
-            let length = try readLength(marker: marker, at: &index)
-            let stringBytes = try readBytes(at: &index, count: length)
-            let string = String(decoding: stringBytes.lazy.map(UInt16.init), as: UTF16.self)
-            value = .string(string)
+            let units = try source.bytes(try length(lowNibble, from: &source))
+            value = .string(String(decoding: units.lazy.map(UInt16.init), as: UTF16.self))
 
         case 0x60...0x6F:
-            let length = try readLength(marker: marker, at: &index)
-            guard length > 0 else {
+            let count = try length(lowNibble, from: &source)
+            guard count > 0 else {
                 throw .unexpectedEndOfData
             }
-
-            var utf16: [UInt16] = []
-            utf16.reserveCapacity(length)
-            for _ in 0..<length {
-                let codeUnit = UInt16(try Self.readUnsignedInt(bytes, at: &index, size: 2))
-                utf16.append(codeUnit)
+            var units: [UInt16] = []
+            units.reserveCapacity(count)
+            for _ in 0..<count {
+                units.append(UInt16(truncatingIfNeeded: try source.unsigned(2)))
             }
-            let string = String(decoding: utf16, as: UTF16.self)
-            value = .string(string)
+            value = .string(String(decoding: units, as: UTF16.self))
 
         case 0xA0...0xAF:
-            let count = try readLength(marker: marker, at: &index)
+            let count = try length(lowNibble, from: &source)
             var elements: [Plist.Value] = []
             elements.reserveCapacity(count)
-
             for _ in 0..<count {
-                let elementRef = try Self.readUnsignedInt(
-                    bytes,
-                    at: &index,
-                    size: Int(trailer.objectRefSize)
-                )
-                let element = try parseObject(at: elementRef)
-                elements.append(element)
+                let element = try parseObject(at: try source.unsigned(trailer.objectRefSize))
+                height = max(height, element.height)
+                elements.append(element.value)
             }
-
             value = .array(elements)
 
         case 0xD0...0xDF:
-            let count = try readLength(marker: marker, at: &index)
+            let count = try length(lowNibble, from: &source)
+            let keyReferences = try references(count, from: &source)
+            let valueReferences = try references(count, from: &source)
+
             var members: [(key: String, value: Plist.Value)] = []
             members.reserveCapacity(count)
             var keys: Set<String> = []
-
-            var keyRefs: [UInt64] = []
-            keyRefs.reserveCapacity(count)
-            for _ in 0..<count {
-                let keyRef = try Self.readUnsignedInt(
-                    bytes,
-                    at: &index,
-                    size: Int(trailer.objectRefSize)
-                )
-                keyRefs.append(keyRef)
-            }
-
-            var valueRefs: [UInt64] = []
-            valueRefs.reserveCapacity(count)
-            for _ in 0..<count {
-                let valueRef = try Self.readUnsignedInt(
-                    bytes,
-                    at: &index,
-                    size: Int(trailer.objectRefSize)
-                )
-                valueRefs.append(valueRef)
-            }
-
-            for i in 0..<count {
-                let keyValue = try parseObject(at: keyRefs[i])
-                guard case .string(let key) = keyValue else {
+            for (keyReference, valueReference) in zip(keyReferences, valueReferences) {
+                guard case .string(let key) = try parseObject(at: keyReference).value else {
                     throw .typeMismatch(expected: "string key", got: "non-string")
                 }
-                let entryValue = try parseObject(at: valueRefs[i])
+                let member = try parseObject(at: valueReference)
+                height = max(height, member.height)
                 if keys.insert(key).inserted {
-                    members.append((key: key, value: entryValue))
+                    members.append((key: key, value: member.value))
                 }
             }
-
             value = .dictionary(members)
 
         default:
             throw .invalidObjectType(marker)
         }
 
-        guard bytes.distance(from: bytes.startIndex, to: index) <= Int(clamping: trailer.offsetTableOffset) else {
+        guard source.rest.startIndex <= trailer.offsetTableOffset else {
             throw .unexpectedEndOfData
         }
 
-        parsedObjects[objectIndex] = value
-        return value
+        let object = (value: value, height: height &+ 1)
+        parsedObjects[objectIndex] = object
+        return object
     }
 }
 
 extension Plist.Binary.Context {
-    func readLength(marker: UInt8, at index: inout Bytes.Index) throws(Plist.Error) -> Int {
-        let lowNibble = Plist.Binary.Marker.lowNibble(marker)
+    private func references(
+        _ count: Int,
+        from source: inout Plist.Binary.Source
+    ) throws(Plist.Error) -> [UInt64] {
+        var references: [UInt64] = []
+        references.reserveCapacity(count)
+        for _ in 0..<count {
+            references.append(try source.unsigned(trailer.objectRefSize))
+        }
+        return references
+    }
 
-        if lowNibble != Plist.Binary.Marker.extendedLength {
+    private func length(
+        _ lowNibble: UInt8,
+        from source: inout Plist.Binary.Source
+    ) throws(Plist.Error) -> Int {
+        guard lowNibble == Plist.Binary.Marker.extendedLength else {
             return Int(lowNibble)
         }
 
-        guard index < bytes.endIndex else {
-            throw .unexpectedEndOfData
-        }
-
-        let sizeMarker = bytes[index]
-        index = bytes.index(after: index)
-
+        let sizeMarker = try source.byte()
         guard Plist.Binary.Marker.highNibble(sizeMarker) == Plist.Binary.Marker.integerType else {
             throw .invalidObjectType(sizeMarker)
         }
@@ -292,69 +245,26 @@ extension Plist.Binary.Context {
         guard sizeCode <= 3 else {
             throw .integerOverflow
         }
-        let byteCount = 1 << Int(sizeCode)
-        let length = try Self.readUnsignedInt(bytes, at: &index, size: byteCount)
 
-        guard length <= bytes.count, let intLength = Int(exactly: length) else {
+        let written = try source.unsigned(1 << sizeCode)
+        guard written <= bytes.count, let length = Int(exactly: written) else {
             throw .unexpectedEndOfData
         }
-
-        return intLength
+        return length
     }
 
-    func readSignedInt(at index: inout Bytes.Index, size: Int) throws(Plist.Error) -> Int128 {
-        if size == 16 {
+    private static func wideInteger(_ source: inout Plist.Binary.Source) throws(Plist.Error) -> Int128 {
+        let high = try source.unsigned(8)
+        let low = try source.unsigned(8)
 
-            let high = try Self.readUnsignedInt(bytes, at: &index, size: 8)
-            let low = try Self.readUnsignedInt(bytes, at: &index, size: 8)
-
-            if high == 0 {
-                return Int128(low)
-            }
-
-            guard high == .max, Int64(bitPattern: low) < 0 else {
-                throw .integerOverflow
-            }
-
-            return Int128(Int64(bitPattern: low))
+        if high == 0 {
+            return Int128(low)
         }
 
-        guard size <= 8 else {
+        guard high == .max, Int64(bitPattern: low) < 0 else {
             throw .integerOverflow
         }
 
-        return Int128(Int64(bitPattern: try Self.readUnsignedInt(bytes, at: &index, size: size)))
-    }
-
-    func readBytes(at index: inout Bytes.Index, count: Int) throws(Plist.Error) -> [UInt8] {
-        guard let end = bytes.index(index, offsetBy: count, limitedBy: bytes.endIndex) else {
-            throw .unexpectedEndOfData
-        }
-
-        var result: [UInt8] = []
-        result.reserveCapacity(count)
-        while index < end {
-            result.append(bytes[index])
-            index = bytes.index(after: index)
-        }
-        index = end
-        return result
-    }
-
-    static func readUnsignedInt(
-        _ bytes: Bytes,
-        at index: inout Bytes.Index,
-        size: Int
-    ) throws(Plist.Error) -> UInt64 {
-        guard let end = bytes.index(index, offsetBy: size, limitedBy: bytes.endIndex) else {
-            throw .unexpectedEndOfData
-        }
-
-        var result: UInt64 = 0
-        while index < end {
-            result = (result << 8) | UInt64(bytes[index])
-            index = bytes.index(after: index)
-        }
-        return result
+        return Int128(Int64(bitPattern: low))
     }
 }

@@ -217,3 +217,68 @@ extension `Plist.Format Tests` {
         }
     }
 }
+
+extension `Plist Tests` {
+    @Suite
+    struct Conversion {
+        @Test
+        func `a value of another kind or range converts to nothing`() {
+            #expect(Bool(Plist("a")) == nil)
+            #expect(Int(Plist("a")) == nil)
+            #expect(Int64(Plist("a")) == nil)
+            #expect(Double(Plist("a")) == nil)
+            #expect(Double(Plist(3)) == 3)
+            let wide = Plist(.integer(9_223_372_036_854_775_808))
+            #expect(Int(wide) == nil)
+            #expect(Int64(wide) == nil)
+            #expect(throws: Plist.Error.typeMismatch(expected: "integer (within Int range)", got: "integer (overflow)")) {
+                try Int.deserialize(wide)
+            }
+            #expect(throws: Plist.Error.typeMismatch(expected: "integer (within Int64 range)", got: "9223372036854775808")) {
+                try Int64.deserialize(wide)
+            }
+        }
+
+        @Test
+        func `a list has a value at each place and none past its end`() {
+            let list: Plist = [1, 2]
+            #expect(list[1] == 2)
+            #expect(list[2].isNull)
+            #expect(list["a"].isNull)
+            #expect(Plist("a")[0].isNull)
+            #expect(Plist(["a": 1])["b"].isNull)
+        }
+
+        @Test
+        func `a value is of its own kind and no other`() {
+            let kinds: [(Plist, KeyPath<Plist, Bool>)] = [
+                ("a", \.isString), (1, \.isInteger), (1.5, \.isReal), (true, \.isBool), (.data([]), \.isData),
+                (.date(secondsSinceReferenceDate: 0), \.isDate), (.array([]), \.isArray), (.dictionary([]), \.isDictionary),
+                (nil, \.isNull),
+            ]
+            for (index, kind) in kinds.enumerated() {
+                #expect(kinds.map { kind.0[keyPath: $0.1] } == kinds.indices.map { $0 == index })
+            }
+        }
+
+        @Test
+        func `dictionaries differ in length, key or value`() {
+            let one = Plist.Value.dictionary([("a", 1)])
+            #expect(one == .dictionary([("a", 1)]))
+            #expect(one != .dictionary([("a", 2)]))
+            #expect(one != .dictionary([("b", 1)]))
+            #expect(one != .dictionary([("a", 1), ("b", 1)]))
+        }
+
+        @Test(arguments: [
+            (Plist.Error.invalidXML(message: "m", line: 1, column: 2), "Invalid XML at line 1, column 2: m"),
+            (.missingRequiredElement("e"), "Missing required element: e"),
+            (.invalidDateFormat("d"), "Invalid date format: d"),
+            (.invalidObjectReference(3), "Invalid object reference: 3"),
+            (.missingKey("k"), "Missing required key: k"),
+        ])
+        func `an error describes what it holds`(error: Plist.Error, description: String) {
+            #expect(error.description == description)
+        }
+    }
+}

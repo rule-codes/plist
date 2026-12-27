@@ -13,7 +13,7 @@ extension Plist.XML {
     public static func parse(_ string: String) throws(Plist.Error) -> Plist {
         let document: W3C.XML.Document
         do throws(W3C.XML.Parse.Error) {
-            document = try W3C.XML.Document(removingDoctype(string))
+            document = try W3C.XML.Document(removingDoctype([UInt8](string.utf8)), depth: 513, encoding: .utf8)
         } catch {
             throw .invalidXML(message: "\(error)", line: 0, column: 0)
         }
@@ -21,24 +21,22 @@ extension Plist.XML {
         return try parseDocument(document)
     }
 
-    private static func removingDoctype(_ string: String) -> String {
-        guard let declaration = string.firstRange(of: "<!DOCTYPE") else { return string }
-
-        var index = declaration.upperBound
-        var depth = 0
-        while index < string.endIndex {
-            let character = string[index]
-            index = string.index(after: index)
-            if character == "[" {
-                depth += 1
-            } else if character == "]" {
-                depth -= 1
-            } else if character == ">", depth <= 0 {
-                break
-            }
+    private static func removingDoctype(_ text: [UInt8]) -> [UInt8] {
+        var declaration = text[...]
+        while !declaration.isEmpty, !declaration.starts(with: "<!DOCTYPE".utf8) {
+            declaration = declaration.dropFirst().drop { $0 != 0x3C }
         }
 
-        return String(string[string.startIndex..<declaration.lowerBound]) + String(string[index...])
+        var depth = 0
+        let rest = declaration.drop { unit in
+            if unit == UInt8(ascii: "[") {
+                depth &+= 1
+            } else if unit == UInt8(ascii: "]") {
+                depth &-= 1
+            }
+            return unit != UInt8(ascii: ">") || depth > 0
+        }
+        return text.dropLast(declaration.count) + rest.dropFirst()
     }
 
     public static func parse<Bytes>(
@@ -51,7 +49,7 @@ extension Plist.XML {
 
         let document: W3C.XML.Document
         do throws(W3C.XML.Parse.Error) {
-            document = try W3C.XML.Document(bytes)
+            document = try W3C.XML.Document(bytes, depth: 513)
         } catch {
             throw .invalidXML(message: "\(error)", line: 0, column: 0)
         }
@@ -71,8 +69,8 @@ extension Plist.XML {
         guard let content = children.first else {
             throw .missingRequiredElement("plist content")
         }
-        guard children.count == 1 else {
-            throw .unexpectedElement(expected: "one plist object", got: children[1].name.qualified)
+        if let second = children.dropFirst().first {
+            throw .unexpectedElement(expected: "one plist object", got: second.name.qualified)
         }
 
         return Plist(try parseElement(content))
@@ -245,12 +243,12 @@ extension Plist.XML {
         }
 
         let unixSeconds =
-            dateTime.date.daysSinceUnixEpoch * 86_400
-            + dateTime.hour * 3_600 + dateTime.minute * 60 + dateTime.second
-            - dateTime.offset.seconds
+            dateTime.date.daysSinceUnixEpoch &* 86_400
+            &+ dateTime.hour &* 3_600 &+ dateTime.minute &* 60 &+ dateTime.second
+            &- dateTime.offset.seconds
         let nanoseconds = dateTime.nanoseconds
         return
-            Double(unixSeconds - appleReferenceEpochOffset)
+            Double(unixSeconds &- appleReferenceEpochOffset)
             + Double(nanoseconds) / 1_000_000_000
     }
 }
@@ -338,33 +336,40 @@ extension Plist.XML {
     public static func format(date secondsSinceRef: Double) -> String? {
 
         let wholeSeconds = secondsSinceRef.rounded(.down)
-        guard let whole = Int(exactly: wholeSeconds) else { return nil }
+        guard let whole = Int(exactly: wholeSeconds),
+            let fraction = Int(exactly: ((secondsSinceRef - wholeSeconds) * 1_000_000_000).rounded(.down))
+        else { return nil }
         let shifted = whole.addingReportingOverflow(appleReferenceEpochOffset)
         guard !shifted.overflow else { return nil }
-        let unixSeconds = shifted.partialValue
-        let nanoseconds = Int((secondsSinceRef - wholeSeconds) * 1_000_000_000)
-        let secondOfDay = (unixSeconds % 86_400 + 86_400) % 86_400
 
-        let date: ISO.`8601`.`1`.CalendarDate
-        do throws(ISO.`8601`.`1`.CalendarDate.Error) {
-            date = try ISO.`8601`.`1`.CalendarDate(daysSinceUnixEpoch: (unixSeconds - secondOfDay) / 86_400)
-        } catch {
-            return nil
-        }
-
-        let dateTime: ISO.`8601`.`1`.DateTime
         do throws(ISO.`8601`.`1`.DateTime.Error) {
-            dateTime = try ISO.`8601`.`1`.DateTime(
-                date: date,
-                hour: secondOfDay / 3_600,
-                minute: secondOfDay % 3_600 / 60,
-                second: secondOfDay % 60,
-                nanoseconds: nanoseconds
+            return ISO.`8601`.`1`.DateTime.Formatter.format(
+                try dateTime(unixSeconds: shifted.partialValue, nanoseconds: min(fraction, 999_999_999))
             )
         } catch {
             return nil
         }
+    }
 
-        return ISO.`8601`.`1`.DateTime.Formatter.format(dateTime)
+    private static func dateTime(
+        unixSeconds: Int,
+        nanoseconds: Int
+    ) throws(ISO.`8601`.`1`.DateTime.Error) -> ISO.`8601`.`1`.DateTime {
+        let secondOfDay = (unixSeconds % 86_400 + 86_400) % 86_400
+
+        let date: ISO.`8601`.`1`.CalendarDate
+        do throws(ISO.`8601`.`1`.CalendarDate.Error) {
+            date = try ISO.`8601`.`1`.CalendarDate(daysSinceUnixEpoch: (unixSeconds &- secondOfDay) / 86_400)
+        } catch {
+            throw .date(error)
+        }
+
+        return try ISO.`8601`.`1`.DateTime(
+            date: date,
+            hour: secondOfDay / 3_600,
+            minute: secondOfDay % 3_600 / 60,
+            second: secondOfDay % 60,
+            nanoseconds: nanoseconds
+        )
     }
 }

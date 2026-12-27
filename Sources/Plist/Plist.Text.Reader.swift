@@ -1,12 +1,11 @@
 extension Plist.Text {
 
     struct Reader {
-        private let units: [UInt16]
-        private var position = 0
+        private var rest: ArraySlice<UInt16>
         private var depth = 0
 
         init(_ text: Swift.String) {
-            units = Swift.Array(text.utf16)
+            rest = Swift.ArraySlice(text.utf16)
         }
     }
 }
@@ -15,72 +14,73 @@ extension Plist.Text.Reader {
     mutating func document() throws(Plist.Error) -> Plist.Value {
         skip()
         guard let start = peek() else { return .dictionary([]) }
-        let first = position
+        let first = rest
         let value = try value()
         skip()
         guard peek() != nil else { return value }
         guard case .string = value, !["{", "(", "<"].contains(start) else {
             throw .unknownFormat
         }
-        position = first
+        rest = first
         return try entries()
     }
 }
 
 extension Plist.Text.Reader {
-    private func peek(_ offset: Int = 0) -> Unicode.Scalar? {
-        position + offset < units.count ? Unicode.Scalar(units[position + offset]) : nil
+    private func peek() -> Unicode.Scalar? {
+        rest.first.flatMap(Unicode.Scalar.init)
     }
 
     private mutating func take(_ scalar: Unicode.Scalar) -> Bool {
         guard peek() == scalar else { return false }
-        position += 1
+        rest = rest.dropFirst()
         return true
     }
 
-    private func isSpace(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.value {
+    private func isSpace(_ unit: UInt16) -> Bool {
+        switch unit {
         case 0x09...0x0D, 0x20, 0x2028, 0x2029: true
         default: false
         }
     }
 
-    private func isBreak(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.value {
+    private func isBreak(_ unit: UInt16) -> Bool {
+        switch unit {
         case 0x0A, 0x0D, 0x2028, 0x2029: true
         default: false
         }
     }
 
     private mutating func skip() {
-        while position < units.count {
-            if let scalar = peek(), isSpace(scalar) {
-                position += 1
-            } else if peek() == "/", peek(1) == "/" {
-                while position < units.count, peek().map(isBreak) != true {
-                    position += 1
-                }
-            } else if peek() == "/", peek(1) == "*" {
-                position += 2
-                while position < units.count, !(peek() == "*" && peek(1) == "/") {
-                    position += 1
-                }
-                position = Swift.min(position + 2, units.count)
+        while true {
+            skipSpace()
+            guard rest.first == 0x2F, let mark = rest.dropFirst().first, mark == 0x2F || mark == 0x2A else { return }
+            rest = rest.dropFirst(2)
+            if mark == 0x2F {
+                rest = rest.drop { !isBreak($0) }
             } else {
-                return
+                while !rest.isEmpty, !rest.starts(with: [0x2A, 0x2F]) {
+                    rest = rest.dropFirst().drop { $0 != 0x2A }
+                }
+                rest = rest.dropFirst(2)
             }
+        }
+    }
+
+    private mutating func skipSpace() {
+        if let unit = rest.first, isSpace(unit) {
+            rest = rest.drop(while: isSpace)
         }
     }
 }
 
 extension Plist.Text.Reader {
     private mutating func value() throws(Plist.Error) -> Plist.Value {
-        guard depth < 512 else { throw .unknownFormat }
+        guard depth < Plist.depth else { throw .unknownFormat }
         depth += 1
         defer { depth -= 1 }
         if take("{") {
             let dictionary = try entries()
-            skip()
             guard take("}") else { throw .unknownFormat }
             return dictionary
         }
@@ -106,7 +106,7 @@ extension Plist.Text.Reader {
         var members = Plist.Members()
         while true {
             skip()
-            guard let scalar = peek(), scalar == "\"" || scalar == "'" || isBare(scalar) else {
+            guard let unit = rest.first, unit == 0x22 || unit == 0x27 || isBare(unit) else {
                 return .dictionary(members.list)
             }
             let key: Swift.String
@@ -130,86 +130,73 @@ extension Plist.Text.Reader {
 }
 
 extension Plist.Text.Reader {
-    private func digit(_ scalar: Unicode.Scalar?, radix: Int) -> Int? {
-        guard let scalar, scalar.isASCII else { return nil }
-        return Swift.Character(scalar).hexDigitValue.flatMap { $0 < radix ? $0 : nil }
+    private mutating func digit(radix: UInt16) -> UInt16? {
+        guard let digit = rest.first.flatMap(hexadecimal), digit < radix else { return nil }
+        rest = rest.dropFirst()
+        return digit
+    }
+
+    private func hexadecimal(_ unit: UInt16) -> UInt16? {
+        switch unit {
+        case 0x30...0x39: unit &- 0x30
+        case 0x41...0x46: unit &- 0x37
+        case 0x61...0x66: unit &- 0x57
+        default: nil
+        }
     }
 
     private mutating func data() throws(Plist.Error) -> Plist.Value {
         var bytes: [UInt8] = []
         while true {
-            while let scalar = peek(), isSpace(scalar) {
-                position += 1
-            }
+            skipSpace()
             if take(">") { return .data(bytes) }
-            guard let high = digit(peek(), radix: 16), let low = digit(peek(1), radix: 16) else {
+            guard let high = digit(radix: 16), let low = digit(radix: 16) else {
                 throw .unknownFormat
             }
-            bytes.append(UInt8(high << 4 | low))
-            position += 2
+            bytes.append(UInt8(truncatingIfNeeded: high << 4 | low))
         }
     }
 
-    private func isBare(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar {
-        case "a"..."z", "A"..."Z", "0"..."9", "_", "$", "/", ":", ".", "-": true
+    private func isBare(_ unit: UInt16) -> Bool {
+        switch unit {
+        case 0x61...0x7A, 0x41...0x5A, 0x2D...0x3A, 0x5F, 0x24: true
         default: false
         }
     }
 
     private mutating func string() throws(Plist.Error) -> Swift.String {
         if let quote = peek(), quote == "\"" || quote == "'" {
-            position += 1
+            rest = rest.dropFirst()
             return try quoted(by: quote)
         }
-        let start = position
-        while let scalar = peek(), isBare(scalar) {
-            position += 1
-        }
-        guard position > start else { throw .unknownFormat }
-        return Swift.String(decoding: units[start..<position], as: UTF16.self)
+        let bare = rest.prefix(while: isBare)
+        guard !bare.isEmpty else { throw .unknownFormat }
+        rest = rest.dropFirst(bare.count)
+        return Swift.String(decoding: bare, as: UTF16.self)
     }
 
     private mutating func quoted(by quote: Unicode.Scalar) throws(Plist.Error) -> Swift.String {
         var text: [UInt16] = []
-        while position < units.count {
+        while true {
+            let plain = rest.prefix { UInt32($0) != quote.value && $0 != 0x5C }
+            rest = rest.dropFirst(plain.count)
             if take(quote) {
-                return Swift.String(decoding: text, as: UTF16.self)
+                return text.isEmpty
+                    ? Swift.String(decoding: plain, as: UTF16.self) : Swift.String(decoding: text + plain, as: UTF16.self)
             }
-            if take("\\") {
-                text.append(try escaped())
-            } else {
-                text.append(units[position])
-                position += 1
-            }
+            guard take("\\") else { throw .unknownFormat }
+            text += plain
+            text.append(try escaped())
         }
-        throw .unknownFormat
     }
 
     private mutating func escaped() throws(Plist.Error) -> UInt16 {
-        guard position < units.count else { throw .unknownFormat }
-        let unit = units[position]
-        let scalar = Unicode.Scalar(unit)
-        position += 1
-        if let first = digit(scalar, radix: 8) {
-            var code = first
-            for _ in 0..<2 {
-                guard let next = digit(peek(), radix: 8) else { break }
-                code = code * 8 + next
-                position += 1
-            }
-            return Plist.Text.Octal.unit(UInt8(truncatingIfNeeded: code))
+        if let first = digit(radix: 8) {
+            return Plist.Text.Octal.unit(UInt8(truncatingIfNeeded: number(first, radix: 8, digits: 2)))
         }
-        switch scalar {
-        case "U":
-            var code = 0
-            for _ in 0..<4 {
-                guard let next = digit(peek(), radix: 16) else { break }
-                code = code * 16 + next
-                position += 1
-            }
-            return UInt16(code)
-
+        guard let unit = rest.popFirst() else { throw .unknownFormat }
+        switch Unicode.Scalar(unit) {
+        case "U": return number(0, radix: 16, digits: 4)
         case "a": return 0x07
         case "b": return 0x08
         case "f": return 0x0C
@@ -221,5 +208,14 @@ extension Plist.Text.Reader {
         default:
             return unit
         }
+    }
+
+    private mutating func number(_ first: UInt16, radix: UInt16, digits: Int) -> UInt16 {
+        var number = first
+        for _ in 0..<digits {
+            guard let digit = digit(radix: radix) else { break }
+            number = number &* radix | digit
+        }
+        return number
     }
 }

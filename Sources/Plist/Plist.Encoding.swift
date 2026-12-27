@@ -1,7 +1,7 @@
 extension Plist {
 
     struct Encoding {
-        let skipped: Int
+        let skipped: UInt8
         let width: Width
     }
 }
@@ -27,7 +27,7 @@ extension Plist.Encoding {
     var isMarked: Bool { skipped > 0 }
 
     func units(of bytes: some Swift.Collection<UInt8>) -> [UInt16] {
-        let body = bytes.dropFirst(skipped)
+        let body = bytes.dropFirst(Int(skipped))
         guard width != .one else { return body.map { UInt16($0) } }
         var units: [UInt16] = []
         units.reserveCapacity(body.count / 2)
@@ -45,10 +45,11 @@ extension Plist.Encoding {
     }
 
     func text(of bytes: some Swift.Collection<UInt8>) -> Swift.String? {
+        let body = bytes.dropFirst(Int(skipped))
         guard width != .one else {
-            return Swift.String(validating: bytes.dropFirst(skipped), as: UTF8.self)
+            return Swift.String(validating: body, as: UTF8.self)
         }
-        guard (bytes.count - skipped).isMultiple(of: 2) else { return nil }
+        guard body.count.isMultiple(of: 2) else { return nil }
         return Swift.String(validating: units(of: bytes), as: UTF16.self)
     }
 }

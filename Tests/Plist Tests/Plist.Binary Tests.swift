@@ -314,3 +314,53 @@ extension `Plist.Binary Tests` {
         }
     }
 }
+
+extension `Plist.Binary Tests`.`Plist Binary Serializer Tests` {
+    private static func trailer(objects: UInt8, table: UInt8) -> [UInt8] {
+        [0, 0, 0, 0, 0, 0, 1, 1] + [objects, 0, table].flatMap { [0, 0, 0, 0, 0, 0, 0, $0] }
+    }
+
+    @Test
+    func `an array is written with its elements after it`() {
+        #expect(
+            Plist.Binary.serialize([1, "a", nil])
+                == Array("bplist00".utf8) + [0xA3, 1, 2, 3, 0x10, 1, 0x51, 0x61, 0x00, 8, 12, 14, 16]
+                + Self.trailer(objects: 4, table: 17)
+        )
+    }
+
+    @Test
+    func `a dictionary is written keys first, and equal values once`() {
+        #expect(
+            Plist.Binary.serialize(["a": "b", "b": "a"])
+                == Array("bplist00".utf8) + [0xD2, 1, 2, 2, 1, 0x51, 0x61, 0x51, 0x62, 8, 13, 15]
+                + Self.trailer(objects: 3, table: 17)
+        )
+    }
+
+    @Test
+    func `a real or date that is no number is written inside a list`() throws {
+        let read = try Plist.Binary.parse(Plist.Binary.serialize([.real(.nan), .dictionary([("a", .date(.nan))]), .array([.real(.nan)])]))
+        #expect(Double(read[0])?.isNaN == true)
+        #expect(read[1]["a"].date?.isNaN == true)
+        #expect(Double(read[2][0])?.isNaN == true)
+    }
+
+    @Test(arguments: [14, 15, 255, 256, 65_535, 65_536])
+    func `a list of any length survives`(count: Int) throws {
+        let numbers = Plist.Value.array((0..<count).map { .integer(Int128($0)) })
+        #expect(try Plist.parse(Plist.Binary.serialize(Plist(numbers))).value == numbers)
+        let data = Plist.Value.array([.data([UInt8](repeating: 7, count: count)), .string(String(repeating: "é", count: count + 1))])
+        #expect(try Plist.parse(Plist.Binary.serialize(Plist(data))).value == data)
+    }
+
+    @Test(
+        arguments: [
+            (0, [0x10, 0]), (256, [0x11, 1, 0]), (65_536, [0x12, 0, 1, 0, 0]),
+            (4_294_967_296, [0x13, 0, 0, 0, 1, 0, 0, 0, 0]),
+        ] as [(Int64, [UInt8])]
+    )
+    func `an integer takes the narrowest width that holds it`(value: Int64, object: [UInt8]) {
+        #expect(Array(Plist.Binary.serialize(.integer(value)).dropFirst(8).prefix(object.count)) == object)
+    }
+}

@@ -12,7 +12,7 @@ extension Plist.Format {
 
     public static func detect<Bytes>(_ bytes: Bytes) -> Plist.Format?
     where Bytes: Swift.Collection<UInt8> {
-        if bytes.starts(with: [0x62, 0x70, 0x6C, 0x69, 0x73, 0x74]) {
+        if bytes.starts(with: Plist.Binary.magic) {
             return .binary
         }
 

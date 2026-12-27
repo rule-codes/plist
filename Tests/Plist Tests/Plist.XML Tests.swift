@@ -330,3 +330,82 @@ extension `Plist.XML Tests` {
         }
     }
 }
+
+extension `Plist.XML Tests` {
+    @Suite
+    struct Fault {
+        @Test(arguments: [
+            ("", Plist.Error.missingRequiredElement("plist content")),
+            ("<true/><false/>", .unexpectedElement(expected: "one plist object", got: "false")),
+            ("<date></date>", .invalidDateFormat("empty")),
+            ("<date>today</date>", .invalidDateFormat("today")),
+            ("<colour/>", .unexpectedElement(expected: "plist element", got: "colour")),
+            ("<integer/>", .typeMismatch(expected: "integer", got: "empty")),
+            ("<integer>x</integer>", .typeMismatch(expected: "integer", got: "x")),
+            ("<real/>", .typeMismatch(expected: "real", got: "empty")),
+            ("<real>x</real>", .typeMismatch(expected: "real", got: "x")),
+            ("<dict><true/></dict>", .unexpectedElement(expected: "key", got: "true")),
+            ("<dict><key>a</key></dict>", .missingRequiredElement("value for key 'a'")),
+        ])
+        func `a damaged element is refused with its cause`(body: String, error: Plist.Error) {
+            #expect(throws: error) { try Plist.parse(xml: "<plist>\(body)</plist>") }
+        }
+
+        @Test
+        func `text that is no XML is refused`() {
+            #expect(throws: Plist.Error.self) { try Plist.XML.parse(Array("<plist".utf8)) }
+            let latin = Array("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>".utf8) + [0xE9]
+            #expect(throws: Plist.Error.self) { try Plist.XML.parse(latin) }
+        }
+    }
+
+    @Suite
+    struct Whole {
+        @Test(arguments: [
+            "<!DOCTYPE plist>", "<!DOCTYPE plist [ <!ENTITY a \">\"> [ ] ]>", "<!DOCTYPE plist SYSTEM 'x' [<!ELEMENT a (b)>]>",
+        ])
+        func `a document type is left out`(doctype: String) throws {
+            #expect(try Plist.parse(xml: "<?xml version=\"1.0\"?>\(doctype)<plist><true/></plist>") == true)
+        }
+
+        @Test
+        func `comments and instructions are left out`() throws {
+            #expect(try Plist.parse(xml: "<plist><!-- a --><?b c?><string>x<!-- d --><?e f?>y</string></plist>") == "xy")
+        }
+
+        @Test(arguments: [
+            ("2001-01-01T00:00:00Z", 0.0), ("2001-01-02T03:04:05Z", 97_445), ("2001-01-01T01:00:00+01:00", 0),
+            ("2000-12-31T23:59:59.5Z", -0.5), ("0001-01-01T00:00:00Z", -63_113_904_000), ("9999-12-31T23:59:59Z", 252_423_993_599),
+        ])
+        func `a date is read as seconds since 2001`(written: String, seconds: Double) throws {
+            #expect(try Plist.parse(xml: "<date>\(written)</date>").date == seconds)
+        }
+
+        @Test
+        func `a date is written to the second below it`() throws {
+            #expect(try Plist.date(secondsSinceReferenceDate: 97_445).serialize.xml().contains("<date>2001-01-02T03:04:05Z</date>"))
+            #expect(Plist.XML.format(date: -1e-20)?.hasPrefix("2000-12-31T23:59:59.999999999") == true)
+            #expect(Plist.XML.format(date: 9_223_372_036_854_774_784) == nil)
+            #expect(Plist.XML.format(date: .infinity) == nil)
+            #expect(Plist.XML.format(date: 1e15) == nil)
+        }
+
+        @Test
+        func `each kind of value is written as its element`() throws {
+            let plist: Plist = ["a": [1, 2.5, true, "x"], "b": .data([1, 2]), "c": .dictionary([])]
+            #expect(
+                try plist.serialize.xml().hasSuffix(
+                    "<plist version=\"1.0\"><dict><key>a</key><array><integer>1</integer><real>2.5</real><true/><string>x</string></array>"
+                        + "<key>b</key><data>AQI=</data><key>c</key><dict/></dict></plist>"
+                )
+            )
+        }
+
+        @Test
+        func `an integer beyond 64 bits is refused`() {
+            #expect(throws: Plist.Error.unrepresentableInXML("integer 18446744073709551616")) {
+                try Plist.XML.serialize(Plist(.integer(18_446_744_073_709_551_616)))
+            }
+        }
+    }
+}

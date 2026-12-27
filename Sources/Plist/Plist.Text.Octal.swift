@@ -5,7 +5,7 @@ extension Plist.Text {
 
 extension Plist.Text.Octal {
     static func unit(_ byte: UInt8) -> UInt16 {
-        byte < 0x80 ? UInt16(byte) : upper[Int(byte) - 0x80]
+        byte < 0x80 ? UInt16(byte) : upper[Int(byte & 0x7F)]
     }
 
     private static let upper: [UInt16] = [
