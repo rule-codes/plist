@@ -28,6 +28,8 @@ extension Plist {
 
         case circularReference
 
+        case excessiveExpansion
+
         case unexpectedEndOfData
 
         case typeMismatch(expected: String, got: String)
@@ -79,6 +81,9 @@ extension Plist.Error: CustomStringConvertible {
 
         case .circularReference:
             return "Circular reference detected"
+
+        case .excessiveExpansion:
+            return "Plist stands for far more than it holds"
 
         case .unexpectedEndOfData:
             return "Unexpected end of data"

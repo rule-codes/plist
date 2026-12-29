@@ -119,7 +119,51 @@ extension Plist.XML {
 }
 
 extension Plist.XML {
-    private static func parseElement(_ element: W3C.XML.Element) throws(Plist.Error) -> Plist.Value {
+    private static func parseElement(_ root: W3C.XML.Element) throws(Plist.Error) -> Plist.Value {
+        var open: [Plist.XML.Container] = []
+        var element = root
+        while true {
+            var parsed: Plist.Value?
+            switch element.name.qualified {
+            case "array":
+                open.append(Plist.XML.Container(array: try elements(of: element)))
+
+            case "dict":
+                open.append(Plist.XML.Container(dictionary: try elements(of: element)))
+
+            default:
+                parsed = try parseScalar(element)
+            }
+
+            while true {
+                if let value = parsed {
+                    guard !open.isEmpty else { return value }
+                    open[open.endIndex - 1].take(value)
+                }
+                if let child = try child(of: &open[open.endIndex - 1]) {
+                    element = child
+                    break
+                }
+                parsed = open.removeLast().value
+            }
+        }
+    }
+
+    private static func child(of container: inout Plist.XML.Container) throws(Plist.Error) -> W3C.XML.Element? {
+        guard let first = container.children.popFirst() else { return nil }
+        guard container.isDictionary else { return first }
+
+        guard first.name.qualified == "key" else {
+            throw .unexpectedElement(expected: "key", got: first.name.qualified)
+        }
+        container.key = try text(of: first)
+        guard let value = container.children.popFirst() else {
+            throw .missingRequiredElement("value for key '\(container.key)'")
+        }
+        return value
+    }
+
+    private static func parseScalar(_ element: W3C.XML.Element) throws(Plist.Error) -> Plist.Value {
         let name = element.name.qualified
 
         switch name {
@@ -150,16 +194,6 @@ extension Plist.XML {
                 throw .invalidDateFormat("empty")
             }
             return .date(try parseDate(written))
-
-        case "array":
-            var values: [Plist.Value] = []
-            for child in try elements(of: element) {
-                values.append(try parseElement(child))
-            }
-            return .array(values)
-
-        case "dict":
-            return try parseDictionary(element)
 
         default:
             throw .unexpectedElement(expected: "plist element", got: name)
@@ -198,34 +232,6 @@ extension Plist.XML {
             let value = Double(rest)
         else { throw fault }
         return value
-    }
-}
-
-extension Plist.XML {
-    private static func parseDictionary(_ element: W3C.XML.Element) throws(Plist.Error) -> Plist.Value {
-        var members = Plist.Members()
-        let children = try elements(of: element)
-
-        var index = 0
-        while index < children.count {
-            let keyElement = children[index]
-
-            guard keyElement.name.qualified == "key" else {
-                throw .unexpectedElement(expected: "key", got: keyElement.name.qualified)
-            }
-
-            let key = try text(of: keyElement)
-            index += 1
-
-            guard index < children.count else {
-                throw .missingRequiredElement("value for key '\(key)'")
-            }
-
-            members.set(key, try parseElement(children[index]))
-            index += 1
-        }
-
-        return .dictionary(members.list)
     }
 }
 
@@ -285,7 +291,37 @@ extension Plist.XML {
 }
 
 extension Plist.XML {
-    private static func serializeValue(_ value: Plist.Value) throws(Plist.Error) -> XML {
+    private static func serializeValue(_ root: Plist.Value) throws(Plist.Error) -> XML {
+        var open: [Plist.XML.Branch] = []
+        var value = root
+        while true {
+            var serialized: XML?
+            switch value {
+            case .array(let elements):
+                open.append(Plist.XML.Branch(array: elements))
+
+            case .dictionary(let members):
+                open.append(Plist.XML.Branch(dictionary: members))
+
+            default:
+                serialized = try serializeScalar(value)
+            }
+
+            while true {
+                if let element = serialized {
+                    guard !open.isEmpty else { return element }
+                    open[open.endIndex - 1].children.append(element)
+                }
+                if let next = open[open.endIndex - 1].next() {
+                    value = next
+                    break
+                }
+                serialized = open.removeLast().element
+            }
+        }
+    }
+
+    private static func serializeScalar(_ value: Plist.Value) throws(Plist.Error) -> XML {
         switch value {
         case .string(let text):
             return XML.element("string", text: text)
@@ -315,22 +351,7 @@ extension Plist.XML {
             }
             return XML.element("date", text: text)
 
-        case .array(let elements):
-            var children: [XML] = []
-            for element in elements {
-                children.append(try serializeValue(element))
-            }
-            return XML.element("array", children: children)
-
-        case .dictionary(let members):
-            var children: [XML] = []
-            for member in members {
-                children.append(XML.element("key", text: member.key))
-                children.append(try serializeValue(member.value))
-            }
-            return XML.element("dict", children: children)
-
-        case .null:
+        case .array, .dictionary, .null:
             throw .unrepresentableInXML("null")
         }
     }

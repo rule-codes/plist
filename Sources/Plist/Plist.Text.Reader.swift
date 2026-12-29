@@ -2,7 +2,6 @@ extension Plist.Text {
 
     struct Reader {
         private var rest: ArraySlice<UInt16>
-        private var depth = 0
 
         init(_ text: Swift.String) {
             rest = Swift.ArraySlice(text.utf16)
@@ -76,56 +75,96 @@ extension Plist.Text.Reader {
 
 extension Plist.Text.Reader {
     private mutating func value() throws(Plist.Error) -> Plist.Value {
-        guard depth < Plist.depth else { throw .unknownFormat }
-        depth += 1
-        defer { depth -= 1 }
-        if take("{") {
-            let dictionary = try entries()
-            guard take("}") else { throw .unknownFormat }
-            return dictionary
+        try read([])
+    }
+
+    private mutating func entries() throws(Plist.Error) -> Plist.Value {
+        try read([Plist.Text.Container(entriesWithoutBraces: ())])
+    }
+
+    private mutating func read(_ containers: [Plist.Text.Container]) throws(Plist.Error) -> Plist.Value {
+        var containers = containers
+        var finished: Plist.Value?
+        while true {
+            if let value = finished {
+                guard !containers.isEmpty else { return value }
+                try add(value, to: &containers[containers.endIndex - 1])
+                finished = nil
+            } else if let isDictionary = containers.last?.isDictionary {
+                if isDictionary {
+                    guard try member(of: &containers[containers.endIndex - 1]) else {
+                        finished = try close(containers.removeLast())
+                        continue
+                    }
+                } else {
+                    skip()
+                    if take(")") {
+                        finished = containers.removeLast().value
+                        continue
+                    }
+                }
+                finished = try start(&containers)
+            } else {
+                finished = try start(&containers)
+            }
         }
-        if take("(") { return try elements() }
+    }
+
+    private mutating func start(_ containers: inout [Plist.Text.Container]) throws(Plist.Error) -> Plist.Value? {
+        let depth = containers.first?.isBraced == false ? containers.endIndex - 1 : containers.count
+        guard depth < Plist.depth else { throw .unknownFormat }
+        if take("{") {
+            containers.append(Plist.Text.Container(dictionary: ()))
+            return nil
+        }
+        if take("(") {
+            containers.append(Plist.Text.Container(array: ()))
+            return nil
+        }
         if take("<") { return try data() }
         return .string(try string())
     }
 
-    private mutating func elements() throws(Plist.Error) -> Plist.Value {
-        var elements: [Plist.Value] = []
+    private mutating func member(of container: inout Plist.Text.Container) throws(Plist.Error) -> Bool {
         while true {
             skip()
-            if take(")") { return .array(elements) }
-            elements.append(try value())
-            skip()
-            if take(",") { continue }
-            guard take(")") else { throw .unknownFormat }
-            return .array(elements)
-        }
-    }
-
-    private mutating func entries() throws(Plist.Error) -> Plist.Value {
-        var members = Plist.Members()
-        while true {
-            skip()
-            guard let unit = rest.first, unit == 0x22 || unit == 0x27 || isBare(unit) else {
-                return .dictionary(members.list)
-            }
+            guard let unit = rest.first, unit == 0x22 || unit == 0x27 || isBare(unit) else { return false }
             let key: Swift.String
             do throws(Plist.Error) {
                 key = try string()
             } catch {
-                return .dictionary(members.list)
+                return false
             }
             skip()
             if take(";") {
-                members.set(key, .string(key))
+                container.members.set(key, .string(key))
                 continue
             }
             guard take("=") else { throw .unknownFormat }
             skip()
-            members.set(key, try value())
+            container.key = key
+            return true
+        }
+    }
+
+    private mutating func add(_ value: Plist.Value, to container: inout Plist.Text.Container) throws(Plist.Error) {
+        if container.isDictionary {
+            container.members.set(container.key, value)
             skip()
             guard take(";") else { throw .unknownFormat }
+        } else {
+            container.elements.append(value)
+            skip()
+            if take(",") { return }
+            guard peek() == ")" else { throw .unknownFormat }
         }
+    }
+
+    private mutating func close(_ container: Plist.Text.Container) throws(Plist.Error) -> Plist.Value {
+        if container.isBraced {
+            guard take("}") else { throw .unknownFormat }
+        }
+        return container.value
     }
 }
 

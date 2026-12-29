@@ -38,33 +38,58 @@ extension Plist.Binary.Writer {
 
 extension Plist.Binary.Writer {
     func collectObjects(_ value: Plist.Value) -> UInt64 {
+        var open: [Plist.Binary.Writer.Container] = []
+        var current = value
+        while true {
+            var collected: UInt64?
+            let isShared = Self.isShared(current)
+            if isShared, let existing = uniqueObjects[current] {
+                collected = existing
+            } else {
+                let index = UInt64(objects.count)
+                objects.append((value: current, references: []))
+                if isShared {
+                    uniqueObjects[current] = index
+                }
+                switch current {
+                case .array(let elements):
+                    open.append(Plist.Binary.Writer.Container(index: index, elements: elements))
 
-        if let existing = uniqueObjects[value] {
-            return existing
-        }
+                case .dictionary(let members):
+                    open.append(Plist.Binary.Writer.Container(index: index, members: members))
 
-        let index = objects.count
-        objects.append((value: value, references: []))
-        uniqueObjects[value] = UInt64(index)
-
-        var references: [UInt64] = []
-        switch value {
-        case .array(let elements):
-            references = elements.map(collectObjects)
-
-        case .dictionary(let members):
-            references.reserveCapacity(members.count * 2)
-            for member in members {
-                references.append(collectObjects(.string(member.key)))
-                references.append(collectObjects(member.value))
+                default:
+                    collected = index
+                }
             }
 
-        default:
-            break
+            while true {
+                if let reference = collected {
+                    guard !open.isEmpty else { return reference }
+                    open[open.endIndex - 1].references.append(reference)
+                }
+                if let child = open[open.endIndex - 1].next() {
+                    current = child
+                    break
+                }
+                let container = open.removeLast()
+                objects[Int(container.index)].references = container.references
+                collected = container.index
+            }
         }
-        objects[index].references = references
+    }
+}
 
-        return UInt64(index)
+extension Plist.Binary.Writer {
+
+    static func isShared(_ value: Plist.Value) -> Bool {
+        switch value {
+        case .string(let text): text.utf8.count < 64
+        case .data(let data): data.count < 64
+        case .real(let number), .date(let number): !number.isNaN
+        case .integer, .bool, .null: true
+        case .array, .dictionary: false
+        }
     }
 }
 

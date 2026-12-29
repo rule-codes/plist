@@ -4,12 +4,15 @@ extension Plist.Binary {
         let bytes: [UInt8]
         let trailer: Trailer
         let offsets: [Int]
-        var parsedObjects: [UInt64: (value: Plist.Value, height: Int)] = [:]
-
-        var objectsInProgress: Set<UInt64> = []
+        var parsedObjects: [Int: Plist.Binary.Object] = [:]
+        var openContainers: [Plist.Binary.Container] = []
+        var openOffsets: Set<Int> = []
+        var weight = 0
+        let weightLimit: Int
 
         init(_ bytes: [UInt8]) throws(Plist.Error) {
             self.bytes = bytes
+            self.weightLimit = bytes.count &* 64 &+ (1 << 22)
 
             try Self.validateMagic(bytes)
 
@@ -92,35 +95,54 @@ extension Plist.Binary.Context {
 }
 
 extension Plist.Binary.Context {
-    func parseObject(at objectIndex: UInt64) throws(Plist.Error) -> (value: Plist.Value, height: Int) {
-
-        if let cached = parsedObjects[objectIndex] {
-            guard objectsInProgress.count &+ cached.height <= Plist.depth else {
-                throw .invalidObjectReference(objectIndex)
+    func parseObject(at objectIndex: UInt64) throws(Plist.Error) -> Plist.Binary.Object {
+        var reference = objectIndex
+        while true {
+            var parsed = try open(reference)
+            while true {
+                if let object = parsed {
+                    guard !openContainers.isEmpty else { return object }
+                    try openContainers[openContainers.endIndex - 1].take(object)
+                }
+                guard let next = try openContainers[openContainers.endIndex - 1].reference(of: trailer.objectRefSize) else {
+                    parsed = try close()
+                    continue
+                }
+                reference = next
+                break
             }
-            return cached
         }
+    }
 
-        guard !objectsInProgress.contains(objectIndex) else {
-            throw .circularReference
-        }
-        guard objectIndex < offsets.count, objectsInProgress.count < Plist.depth else {
+    private func open(_ objectIndex: UInt64) throws(Plist.Error) -> Plist.Binary.Object? {
+        guard objectIndex < offsets.count else {
             throw .invalidObjectReference(objectIndex)
         }
         let offset = offsets[Int(objectIndex)]
-        guard offset >= 8 else {
+
+        if let cached = parsedObjects[offset] {
+            guard openOffsets.count &+ cached.height <= Plist.depth else {
+                throw .invalidObjectReference(objectIndex)
+            }
+            try weigh(cached.weight)
+            return cached
+        }
+
+        guard !openOffsets.contains(offset) else {
+            throw .circularReference
+        }
+        guard openOffsets.count < Plist.depth, offset >= 8 else {
             throw .invalidObjectReference(objectIndex)
         }
 
-        objectsInProgress.insert(objectIndex)
-        defer { objectsInProgress.remove(objectIndex) }
+        let weightBefore = weight
+        try weigh(1)
 
         var source = Plist.Binary.Source(bytes.dropFirst(offset))
         let marker = try source.byte()
         let lowNibble = Plist.Binary.Marker.lowNibble(marker)
 
         let value: Plist.Value
-        var height = 0
 
         switch marker {
 
@@ -152,10 +174,13 @@ extension Plist.Binary.Context {
             value = .date(Double(bitPattern: try source.unsigned(8)))
 
         case 0x40...0x4F:
-            value = .data([UInt8](try source.bytes(try length(lowNibble, from: &source))))
+            let data = try source.bytes(try length(lowNibble, from: &source))
+            try weigh(data.count)
+            value = .data([UInt8](data))
 
         case 0x50...0x5F:
             let units = try source.bytes(try length(lowNibble, from: &source))
+            try weigh(units.count)
             value = .string(String(decoding: units.lazy.map(UInt16.init), as: UTF16.self))
 
         case 0x60...0x6F:
@@ -163,55 +188,64 @@ extension Plist.Binary.Context {
             guard count > 0 else {
                 throw .unexpectedEndOfData
             }
+            var pairs = Plist.Binary.Source(try source.bytes(count &* 2))
+            try weigh(count)
             var units: [UInt16] = []
             units.reserveCapacity(count)
             for _ in 0..<count {
-                units.append(UInt16(truncatingIfNeeded: try source.unsigned(2)))
+                units.append(UInt16(truncatingIfNeeded: try pairs.unsigned(2)))
             }
             value = .string(String(decoding: units, as: UTF16.self))
 
         case 0xA0...0xAF:
             let count = try length(lowNibble, from: &source)
-            var elements: [Plist.Value] = []
-            elements.reserveCapacity(count)
-            for _ in 0..<count {
-                let element = try parseObject(at: try source.unsigned(trailer.objectRefSize))
-                height = max(height, element.height)
-                elements.append(element.value)
-            }
-            value = .array(elements)
+            openOffsets.insert(offset)
+            openContainers.append(
+                Plist.Binary.Container(array: source, count: count, offset: offset, weightBefore: weightBefore)
+            )
+            return nil
 
         case 0xD0...0xDF:
             let count = try length(lowNibble, from: &source)
-            let keyReferences = try references(count, from: &source)
-            let valueReferences = try references(count, from: &source)
-
-            var members: [(key: String, value: Plist.Value)] = []
-            members.reserveCapacity(count)
-            var keys: Set<String> = []
-            for (keyReference, valueReference) in zip(keyReferences, valueReferences) {
-                guard case .string(let key) = try parseObject(at: keyReference).value else {
-                    throw .typeMismatch(expected: "string key", got: "non-string")
-                }
-                let member = try parseObject(at: valueReference)
-                height = max(height, member.height)
-                if keys.insert(key).inserted {
-                    members.append((key: key, value: member.value))
-                }
-            }
-            value = .dictionary(members)
+            let names = try references(count, from: &source)
+            let values = try references(count, from: &source)
+            openOffsets.insert(offset)
+            openContainers.append(
+                Plist.Binary.Container(dictionary: names, values: values, offset: offset, weightBefore: weightBefore)
+            )
+            return nil
 
         default:
             throw .invalidObjectType(marker)
         }
 
+        try end(of: source)
+
+        let object = Plist.Binary.Object(value: value, height: 1, weight: weight &- weightBefore)
+        parsedObjects[offset] = object
+        return object
+    }
+
+    private func close() throws(Plist.Error) -> Plist.Binary.Object {
+        let container = openContainers.removeLast()
+        try end(of: container.values)
+        openOffsets.remove(container.offset)
+        let object = container.object(weight: weight &- container.weightBefore)
+        parsedObjects[container.offset] = object
+        return object
+    }
+
+    private func weigh(_ added: Int) throws(Plist.Error) {
+        guard added <= weightLimit &- weight else {
+            throw .excessiveExpansion
+        }
+        weight &+= added
+    }
+
+    private func end(of source: Plist.Binary.Source) throws(Plist.Error) {
         guard source.rest.startIndex <= trailer.offsetTableOffset else {
             throw .unexpectedEndOfData
         }
-
-        let object = (value: value, height: height &+ 1)
-        parsedObjects[objectIndex] = object
-        return object
     }
 }
 
@@ -219,13 +253,8 @@ extension Plist.Binary.Context {
     private func references(
         _ count: Int,
         from source: inout Plist.Binary.Source
-    ) throws(Plist.Error) -> [UInt64] {
-        var references: [UInt64] = []
-        references.reserveCapacity(count)
-        for _ in 0..<count {
-            references.append(try source.unsigned(trailer.objectRefSize))
-        }
-        return references
+    ) throws(Plist.Error) -> Plist.Binary.Source {
+        Plist.Binary.Source(try source.bytes(count &* Int(trailer.objectRefSize)))
     }
 
     private func length(

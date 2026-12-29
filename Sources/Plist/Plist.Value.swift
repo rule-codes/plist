@@ -24,87 +24,96 @@ extension Plist {
 
 extension Plist.Value {
     public static func == (lhs: Plist.Value, rhs: Plist.Value) -> Bool {
-        switch (lhs, rhs) {
-        case (.string(let l), .string(let r)):
-            return l == r
+        var pending: [(Plist.Value, Plist.Value)] = []
+        var next: (Plist.Value, Plist.Value)? = (lhs, rhs)
+        while let pair = next {
+            switch pair {
+            case (.string(let l), .string(let r)):
+                guard l == r else { return false }
 
-        case (.integer(let l), .integer(let r)):
-            return l == r
+            case (.integer(let l), .integer(let r)):
+                guard l == r else { return false }
 
-        case (.real(let l), .real(let r)):
-            return l == r
+            case (.real(let l), .real(let r)):
+                guard l == r else { return false }
 
-        case (.bool(let l), .bool(let r)):
-            return l == r
+            case (.bool(let l), .bool(let r)):
+                guard l == r else { return false }
 
-        case (.data(let l), .data(let r)):
-            return l == r
+            case (.data(let l), .data(let r)):
+                guard l == r else { return false }
 
-        case (.date(let l), .date(let r)):
-            return l == r
+            case (.date(let l), .date(let r)):
+                guard l == r else { return false }
 
-        case (.array(let l), .array(let r)):
-            return l == r
+            case (.array(let l), .array(let r)):
+                guard l.count == r.count else { return false }
+                pending.append(contentsOf: zip(l, r))
 
-        case (.dictionary(let l), .dictionary(let r)):
-            guard l.count == r.count else { return false }
-            for (index, lElement) in l.enumerated() {
-                let rElement = r[index]
-                guard lElement.key == rElement.key,
-                    lElement.value == rElement.value
-                else {
-                    return false
+            case (.dictionary(let l), .dictionary(let r)):
+                guard l.count == r.count else { return false }
+                for (left, right) in zip(l, r) {
+                    guard left.key == right.key else { return false }
+                    pending.append((left.value, right.value))
                 }
+
+            case (.null, .null):
+                break
+
+            default:
+                return false
             }
-            return true
-
-        case (.null, .null):
-            return true
-
-        default:
-            return false
+            next = pending.popLast()
         }
+        return true
     }
 
     public func hash(into hasher: inout Hasher) {
-        switch self {
-        case .string(let value):
-            hasher.combine(0)
-            hasher.combine(value)
+        var pending: [Plist.Value] = []
+        var next: Plist.Value? = self
+        while let current = next {
+            switch current {
+            case .string(let value):
+                hasher.combine(0)
+                hasher.combine(value)
 
-        case .integer(let value):
-            hasher.combine(1)
-            hasher.combine(value)
+            case .integer(let value):
+                hasher.combine(1)
+                hasher.combine(value)
 
-        case .real(let value):
-            hasher.combine(2)
-            hasher.combine(value)
+            case .real(let value):
+                hasher.combine(2)
+                hasher.combine(value)
 
-        case .bool(let value):
-            hasher.combine(3)
-            hasher.combine(value)
+            case .bool(let value):
+                hasher.combine(3)
+                hasher.combine(value)
 
-        case .data(let value):
-            hasher.combine(4)
-            hasher.combine(value)
+            case .data(let value):
+                hasher.combine(4)
+                hasher.combine(value)
 
-        case .date(let value):
-            hasher.combine(5)
-            hasher.combine(value)
+            case .date(let value):
+                hasher.combine(5)
+                hasher.combine(value)
 
-        case .array(let value):
-            hasher.combine(6)
-            hasher.combine(value)
+            case .array(let value):
+                hasher.combine(6)
+                hasher.combine(value.count)
+                pending.append(contentsOf: value.reversed())
 
-        case .dictionary(let value):
-            hasher.combine(7)
-            for element in value {
-                hasher.combine(element.key)
-                hasher.combine(element.value)
+            case .dictionary(let value):
+                hasher.combine(7)
+                hasher.combine(value.count)
+                for element in value {
+                    hasher.combine(element.key)
+                }
+                pending.append(contentsOf: value.reversed().lazy.map(\.value))
+
+            case .null:
+                hasher.combine(8)
             }
-
-        case .null:
-            hasher.combine(8)
+            next = pending.popLast()
         }
     }
 }
