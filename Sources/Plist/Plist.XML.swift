@@ -275,7 +275,11 @@ extension Plist.XML {
         )
 
         var bytes = Array((xmlDeclaration + "\n" + doctype + "\n").utf8)
-        bytes.append(contentsOf: plistElement.serialize.bytes(layout))
+        do throws(XML.Error) {
+            bytes.append(contentsOf: try plistElement.serialize.bytes(layout))
+        } catch {
+            throw .unrepresentableInXML("\(error)")
+        }
         return bytes
     }
 }

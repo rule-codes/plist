@@ -402,6 +402,16 @@ extension `Plist.XML Tests` {
         }
 
         @Test
+        func `a character that XML does not hold is refused, in a string and in a key`() {
+            #expect(throws: Plist.Error.self) {
+                try Plist.XML.serialize(Plist(.string("\u{1}")))
+            }
+            #expect(throws: Plist.Error.self) {
+                try Plist.XML.serialize(Plist.dictionary([("\u{1}", Plist(.string("value")))]))
+            }
+        }
+
+        @Test
         func `an integer beyond 64 bits is refused`() {
             #expect(throws: Plist.Error.unrepresentableInXML("integer 18446744073709551616")) {
                 try Plist.XML.serialize(Plist(.integer(18_446_744_073_709_551_616)))
