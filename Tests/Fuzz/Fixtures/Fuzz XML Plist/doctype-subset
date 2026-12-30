@@ -1,0 +1,1 @@
+<?xml version='1.0'?><!-- c --><!DOCTYPE plist [<!ENTITY e 'x>'>]><plist version='1.0'><array><string>a&amp;&#13;b</string><integer>0x1F</integer><integer>-9223372036854775808</integer><real>nan</real><real>-inf</real><real>1e400</real></array></plist>

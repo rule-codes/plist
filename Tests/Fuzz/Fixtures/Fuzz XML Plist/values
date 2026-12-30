@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>a</key>
+	<array>
+		<integer>1</integer>
+		<array>
+			<integer>2</integer>
+			<dict>
+				<key>k</key>
+				<string>v</string>
+			</dict>
+		</array>
+		<array/>
+	</array>
+	<key>b</key>
+	<integer>9223372036854775808</integer>
+	<key>d</key>
+	<data>
+	AAFkYXRh
+	</data>
+	<key>e</key>
+	<dict/>
+	<key>f</key>
+	<false/>
+	<key>i</key>
+	<integer>-5</integer>
+	<key>long</key>
+	<string>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</string>
+	<key>r</key>
+	<real>1.5</real>
+	<key>s</key>
+	<string>text</string>
+	<key>t</key>
+	<true/>
+	<key>u</key>
+	<string>é😀</string>
+	<key>w</key>
+	<date>2020-01-02T03:04:05Z</date>
+</dict>
+</plist>
