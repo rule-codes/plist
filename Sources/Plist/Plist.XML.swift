@@ -22,10 +22,8 @@ extension Plist.XML {
     }
 
     private static func removingDoctype(_ text: [UInt8]) -> [UInt8] {
-        var declaration = text[...]
-        while !declaration.isEmpty, !declaration.starts(with: "<!DOCTYPE".utf8) {
-            declaration = declaration.dropFirst().drop { $0 != 0x3C }
-        }
+        let declaration = afterPrologue(of: text)
+        guard declaration.starts(with: "<!DOCTYPE".utf8) else { return text }
 
         var depth = 0
         let rest = declaration.drop { unit in
@@ -37,6 +35,25 @@ extension Plist.XML {
             return unit != UInt8(ascii: ">") || depth > 0
         }
         return text.dropLast(declaration.count) + rest.dropFirst()
+    }
+
+    private static func afterPrologue(of text: [UInt8]) -> ArraySlice<UInt8> {
+        var rest = text.drop(while: isSpace)
+        while true {
+            let terminator: String
+            if rest.starts(with: "<?".utf8) {
+                terminator = "?>"
+            } else if rest.starts(with: "<!--".utf8) {
+                terminator = "-->"
+                rest = rest.dropFirst(4)
+            } else {
+                return rest
+            }
+            while !rest.isEmpty, !rest.starts(with: terminator.utf8) {
+                rest = rest.dropFirst().drop { $0 != terminator.utf8.first }
+            }
+            rest = rest.dropFirst(terminator.utf8.count).drop(while: isSpace)
+        }
     }
 
     public static func parse<Bytes>(
@@ -334,7 +351,14 @@ extension Plist.XML {
 
         case .real(let number):
 
-            let text = Int(exactly: number).map { "\($0).0" } ?? String(number)
+            let text =
+                if number.isNaN {
+                    "nan"
+                } else if !number.isZero, let whole = Int(exactly: number) {
+                    "\(whole).0"
+                } else {
+                    String(number)
+                }
             return XML.element("real", text: text)
 
         case .bool(let flag):

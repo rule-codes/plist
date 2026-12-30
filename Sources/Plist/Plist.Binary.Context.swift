@@ -181,7 +181,10 @@ extension Plist.Binary.Context {
         case 0x50...0x5F:
             let units = try source.bytes(try length(lowNibble, from: &source))
             try weigh(units.count)
-            value = .string(String(decoding: units.lazy.map(UInt16.init), as: UTF16.self))
+            guard let text = String(validating: units, as: Unicode.ASCII.self) else {
+                throw .invalidString
+            }
+            value = .string(text)
 
         case 0x60...0x6F:
             let count = try length(lowNibble, from: &source)
@@ -195,7 +198,10 @@ extension Plist.Binary.Context {
             for _ in 0..<count {
                 units.append(UInt16(truncatingIfNeeded: try pairs.unsigned(2)))
             }
-            value = .string(String(decoding: units, as: UTF16.self))
+            guard let text = String(validating: units, as: UTF16.self) else {
+                throw .invalidString
+            }
+            value = .string(text)
 
         case 0xA0...0xAF:
             let count = try length(lowNibble, from: &source)

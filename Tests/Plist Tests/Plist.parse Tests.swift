@@ -292,9 +292,21 @@ extension `Plist.parse Tests` {
         }
     }
 
+    @Test(
+        arguments: [
+            [0x51, 0xD6], [0x51, 0x80], [0x61, 0xD8, 0x00], [0x61, 0xDC, 0x00], [0x62, 0xD8, 0x00, 0x00, 0x61],
+            [0x62, 0xDC, 0x00, 0xD8, 0x00],
+        ] as [[UInt8]]
+    )
+    func `a string that breaks its encoding is refused`(object: [UInt8]) {
+        #expect(throws: Plist.Error.invalidString) { try Plist.parse(Self.binary([object])) }
+        #expect(throws: Plist.Error.invalidString) { try Plist.parse(Self.binary([[0xD1, 1, 2], object, [0x08]])) }
+    }
+
     @Test
-    func `a one-byte string is read byte for byte`() throws {
-        #expect(try Plist.parse(Self.binary([[0x51, 0xD6]])).value == "Ö")
+    func `a string that keeps its encoding is read`() throws {
+        #expect(try Plist.parse(Self.binary([[0x51, 0x7F]])).value == "\u{7F}")
+        #expect(try Plist.parse(Self.binary([[0x62, 0xD8, 0x3D, 0xDE, 0x00]])).value == "\u{1F600}")
     }
 
     @Test

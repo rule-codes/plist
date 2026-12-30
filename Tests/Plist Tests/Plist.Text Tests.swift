@@ -78,6 +78,11 @@ extension `Plist.Text Tests` {
         #expect(throws: Plist.Error.unknownFormat) { try Plist.parse(Array(text.utf8)) }
     }
 
+    @Test(arguments: [#""\Ud800""#, #""\Udc00a""#, #"a = b; "\Ud800" = c;"#])
+    func `text with half a surrogate pair is refused`(text: String) {
+        #expect(throws: Plist.Error.invalidString) { try Plist.parse(Array(text.utf8)) }
+    }
+
     @Test
     func `UTF-16 of an odd length is refused`() {
         #expect(throws: Plist.Error.unknownFormat) { try Plist.parse([0xFE, 0xFF, 0, 0x61, 0]) }

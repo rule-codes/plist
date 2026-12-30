@@ -11,7 +11,7 @@ extension Plist.Binary {
         private var height = 0
         private var elements: [Plist.Value] = []
         private var members: [(key: String, value: Plist.Value)] = []
-        private var keys: Set<String> = []
+        private var keys: Set<Plist.Spelling> = []
         private var key: String?
 
         init(array values: Plist.Binary.Source, count: Int, offset: Int, weightBefore: Int) {
@@ -61,7 +61,7 @@ extension Plist.Binary.Container {
         }
         key = nil
         height = max(height, object.height)
-        if keys.insert(name).inserted {
+        if keys.insert(Plist.Spelling(name)).inserted {
             members.append((key: name, value: object.value))
         }
     }

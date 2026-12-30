@@ -16,6 +16,8 @@ extension Plist {
 
         case invalidDateFormat(String)
 
+        case invalidString
+
         case invalidMagic
 
         case invalidTrailer
@@ -63,6 +65,9 @@ extension Plist.Error: CustomStringConvertible {
 
         case .invalidDateFormat(let format):
             return "Invalid date format: \(format)"
+
+        case .invalidString:
+            return "String is not valid in its encoding"
 
         case .invalidMagic:
             return "Invalid binary plist magic number"

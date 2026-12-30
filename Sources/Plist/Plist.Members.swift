@@ -2,16 +2,17 @@ extension Plist {
 
     struct Members {
         private(set) var list: [(key: Swift.String, value: Plist.Value)] = []
-        private var places: [Swift.String: Int] = [:]
+        private var places: [Plist.Spelling: Int] = [:]
     }
 }
 
 extension Plist.Members {
     mutating func set(_ key: Swift.String, _ value: Plist.Value) {
-        if let place = places[key] {
+        let spelling = Plist.Spelling(key)
+        if let place = places[spelling] {
             list[place].value = value
         } else {
-            places[key] = list.count
+            places[spelling] = list.count
             list.append((key: key, value: value))
         }
     }

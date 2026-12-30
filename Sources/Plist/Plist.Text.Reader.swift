@@ -133,6 +133,7 @@ extension Plist.Text.Reader {
             do throws(Plist.Error) {
                 key = try string()
             } catch {
+                if error == .invalidString { throw error }
                 return false
             }
             skip()
@@ -220,8 +221,8 @@ extension Plist.Text.Reader {
             let plain = rest.prefix { UInt32($0) != quote.value && $0 != 0x5C }
             rest = rest.dropFirst(plain.count)
             if take(quote) {
-                return text.isEmpty
-                    ? Swift.String(decoding: plain, as: UTF16.self) : Swift.String(decoding: text + plain, as: UTF16.self)
+                guard let text = Swift.String(validating: text + plain, as: UTF16.self) else { throw .invalidString }
+                return text
             }
             guard take("\\") else { throw .unknownFormat }
             text += plain

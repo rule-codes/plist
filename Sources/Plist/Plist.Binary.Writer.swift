@@ -3,7 +3,7 @@ extension Plist.Binary {
     final class Writer {
         var bytes: [UInt8] = []
         var objects: [(value: Plist.Value, references: [UInt64])] = []
-        var uniqueObjects: [Plist.Value: UInt64] = [:]
+        var uniqueObjects: [Scalar: UInt64] = [:]
     }
 }
 
@@ -42,14 +42,14 @@ extension Plist.Binary.Writer {
         var current = value
         while true {
             var collected: UInt64?
-            let isShared = Self.isShared(current)
-            if isShared, let existing = uniqueObjects[current] {
+            let scalar = Scalar(current)
+            if let scalar, let existing = uniqueObjects[scalar] {
                 collected = existing
             } else {
                 let index = UInt64(objects.count)
                 objects.append((value: current, references: []))
-                if isShared {
-                    uniqueObjects[current] = index
+                if let scalar {
+                    uniqueObjects[scalar] = index
                 }
                 switch current {
                 case .array(let elements):
@@ -76,19 +76,6 @@ extension Plist.Binary.Writer {
                 objects[Int(container.index)].references = container.references
                 collected = container.index
             }
-        }
-    }
-}
-
-extension Plist.Binary.Writer {
-
-    static func isShared(_ value: Plist.Value) -> Bool {
-        switch value {
-        case .string(let text): text.utf8.count < 64
-        case .data(let data): data.count < 64
-        case .real(let number), .date(let number): !number.isNaN
-        case .integer, .bool, .null: true
-        case .array, .dictionary: false
         }
     }
 }

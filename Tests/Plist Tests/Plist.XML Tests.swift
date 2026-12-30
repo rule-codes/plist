@@ -362,6 +362,25 @@ extension `Plist.XML Tests` {
     @Suite
     struct Whole {
         @Test(arguments: [
+            ("<string><![CDATA[<!DOCTYPE html>]]></string>", Plist.Value.string("<!DOCTYPE html>")),
+            ("<!DOCTYPE plist><plist><string><![CDATA[a<!DOCTYPE html>b]]></string></plist>", "a<!DOCTYPE html>b"),
+            ("<!-- <!DOCTYPE a> --><!DOCTYPE plist [<!ELEMENT a (b)>]><plist><true/></plist>", true),
+            ("<?a <!DOCTYPE a> ?>\n<!---->\n<!DOCTYPE plist>\n<plist><!-- <!DOCTYPE a> --><true/></plist>", true),
+        ])
+        func `a document type is left out only before the root`(text: String, value: Plist.Value) throws {
+            #expect(try Plist.XML.parse(text).value == value)
+            #expect(try Plist.parse(Array(text.utf8)).value == value)
+        }
+
+        @Test(arguments: [
+            "<plist><!DOCTYPE plist><true/></plist>", "<plist><string>a<!DOCTYPE plist></string></plist>",
+            "<plist><true/></plist><!DOCTYPE plist>", "<!DOCTYPE plist", "<!-- <!DOCTYPE plist>",
+        ])
+        func `a document type elsewhere is refused`(text: String) {
+            #expect(throws: Plist.Error.self) { try Plist.XML.parse(text) }
+        }
+
+        @Test(arguments: [
             "<!DOCTYPE plist>", "<!DOCTYPE plist [ <!ENTITY a \">\"> [ ] ]>", "<!DOCTYPE plist SYSTEM 'x' [<!ELEMENT a (b)>]>",
         ])
         func `a document type is left out`(doctype: String) throws {
