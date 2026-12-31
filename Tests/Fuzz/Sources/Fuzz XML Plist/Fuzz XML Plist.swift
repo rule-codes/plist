@@ -1,4 +1,5 @@
 import Fuzz_Support
+import Memory_Peak_Test_Support
 import Plist
 
 /// Reads an XML property list, within a fixed multiple of the input's size in memory. What was read is written, as XML
@@ -9,7 +10,7 @@ public func fuzz(_ data: UnsafePointer<UInt8>?, _ size: Int) -> CInt {
 
     let plist: Plist
     do throws(Plist.Error) {
-        plist = try Memory.within(16_384 + bytes.count * 1_024) { () throws(Plist.Error) in
+        plist = try Memory.Peak.within(Cardinal(UInt(16_384 + bytes.count * 1_024))) { () throws(Plist.Error) in
             try Plist.XML.parse(bytes)
         }
     } catch {

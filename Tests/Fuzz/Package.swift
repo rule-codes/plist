@@ -12,7 +12,8 @@ let package = Package(
     name: "fuzz",
     platforms: [.macOS(.v27)],
     dependencies: [
-        .package(path: "../..")
+        .package(path: "../.."),
+        .package(url: "https://github.com/rule-codes/memory", branch: "main"),
     ],
     targets: [
         .target(
@@ -20,14 +21,14 @@ let package = Package(
             dependencies: [
                 .product(name: "Plist", package: "plist")
             ],
-            path: "Support",
-            swiftSettings: [.enableExperimentalFeature("Extern")]
+            path: "Support"
         )
     ] + names.map { name in
         .executableTarget(
             name: name,
             dependencies: [
                 "Fuzz Support",
+                .product(name: "Memory Peak Test Support", package: "memory"),
                 .product(name: "Plist", package: "plist"),
             ],
             path: "Sources/\(name)",
