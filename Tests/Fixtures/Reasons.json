@@ -1,52 +1,45 @@
 [
   {
-    "place": "Sources/Plist Foundation Integration/Data.swift deserialize unseen",
-    "digest": "c0c7d40252ab9836-273e24d5b9d93ce0",
-    "claim": "safe",
-    "reason": "Data takes any sequence of bytes, of any length. It gets the bytes that plist.data holds.",
-    "writer": 9760
-  },
-  {
     "place": "Sources/Plist Foundation Integration/Date.swift deserialize unseen",
-    "digest": "4e1259645fbfc497-273e24d5b9d93ce0",
+    "digest": "611fc0ec2cfb8441-364b15a9341dd35c",
     "claim": "safe",
     "reason": "Date takes every Double, one that is no number included. It gets the seconds that plist.date holds.",
-    "writer": 9760
+    "writer": 11719
   },
   {
     "place": "Sources/Plist Foundation Integration/URL.swift deserialize unseen",
-    "digest": "20bf579fcb0e0719-273e24d5b9d93ce0",
+    "digest": "8de241b45944d7bf-364b15a9341dd35c",
     "claim": "safe",
     "reason": "URL(string:) takes every String and returns nil for one that is no URL. It gets the text that String.deserialize returned.",
-    "writer": 9760
+    "writer": 11719
   },
   {
     "place": "Sources/Plist/Plist.Binary.Source.swift bytes precondition",
-    "digest": "8a165c4f26a16146-a1e3f770fc73ffd8",
+    "digest": "d06eb2aea6322611-84bba70a12c2fe31",
     "claim": "safe",
-    "reason": "count is never negative: unsigned(_:) hands over Int of a UInt8, and parseObject(at:) the result of length(_:from:), which is Int of a UInt8 or Int(exactly:) of a UInt64.",
-    "writer": 9760
+    "reason": "count is never negative: unsigned(_:) hands over Int of a UInt8. Every other caller hands over a length that length(_:from:) took from a half byte or held to at most bytes.count, or that length times 2 or times objectRefSize, which is at most 8, so the product does not wrap.",
+    "writer": 11719
   },
   {
     "place": "Sources/Plist/Plist.Binary.Writer.swift collectObjects index",
-    "digest": "6dd0ccd71def7198-8daa84077932adef",
+    "digest": "ced0b7bfbc46c425-f7c2d3d651e301cd",
     "claim": "safe",
     "reason": "index is objects.count from directly before the append in this function, so the place exists after it. objects only grows: this append and this assignment are its only writes.",
-    "writer": 9760
+    "writer": 11719
   },
   {
     "place": "Sources/Plist/Plist.Members.swift set index",
-    "digest": "1eebc02f7ce72985-a494d83a91504f32",
+    "digest": "22da8b69963b3f3d-fb234e3800c7f7fc",
     "claim": "safe",
     "reason": "places and list are private(set) or private, and this function is their only writer: it stores list.count as the place directly before the append that fills it, and nothing removes a member.",
-    "writer": 9760
+    "writer": 11719
   },
   {
     "place": "Sources/Plist/Plist.Text.Octal.swift unit index",
-    "digest": "a1942ea7955854cb-95fa4e15083209bc",
+    "digest": "a1942ea7955854cb-41150172ea6e67f0",
     "claim": "safe",
     "reason": "byte & 0x7F is 0 to 127, and the literal upper in this file holds 128 units.",
-    "writer": 9760
+    "writer": 11719
   },
   {
     "place": "Sources/Plist/Plist.Binary.Trailer.swift Plist.Binary.Trailer.parse comparison",
