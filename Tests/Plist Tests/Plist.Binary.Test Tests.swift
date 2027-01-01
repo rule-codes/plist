@@ -1,6 +1,7 @@
 #if canImport(Darwin)
     import Darwin
     import Plist
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     private func readFile(_ path: String) -> [UInt8]? {
@@ -34,7 +35,7 @@
     extension Plist.Binary {
         @Suite
         struct Test {
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `Parse com.apple.finder.plist`() throws {
                 guard let path = preferencesPath("com.apple.finder.plist"),
                     let bytes = readFile(path)
@@ -52,7 +53,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `Parse com.apple.dock.plist`() throws {
                 guard let path = preferencesPath("com.apple.dock.plist"),
                     let bytes = readFile(path)
@@ -75,7 +76,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `Parse any available binary plist`() throws {
 
                 let candidates = [

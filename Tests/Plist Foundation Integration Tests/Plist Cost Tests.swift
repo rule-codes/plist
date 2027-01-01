@@ -1,5 +1,6 @@
 import Foundation
 import Plist
+import Standard_Library_Extensions_Test_Support
 import Testing
 
 private func onSmallStack(_ work: @escaping @Sendable () -> Void) {
@@ -110,21 +111,21 @@ private func use(_ plist: Plist) {
 
 @Suite
 struct `Plist Cost Tests` {
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `Arrays that each hold the next one twice are refused`() {
         onSmallStack {
             #expect(throws: Plist.Error.excessiveExpansion) { try Plist.parse(doubling(levels: 40)) }
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `A few arrays that each hold the next one twice are read and used`() {
         onSmallStack {
             #expect(throws: Never.self) { use(try Plist.parse(doubling(levels: 10))) }
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `Many entries at one large string are refused`() {
         onSmallStack {
             #expect(throws: Plist.Error.excessiveExpansion) {
@@ -133,28 +134,28 @@ struct `Plist Cost Tests` {
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `A few entries at one string are read and used`() {
         onSmallStack {
             #expect(throws: Never.self) { use(try Plist.parse(sharedOffset(entries: 20, length: 1_000))) }
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `Many objects over the same bytes are refused`() {
         onSmallStack {
             #expect(throws: Plist.Error.excessiveExpansion) { try Plist.parse(overlapping(entries: 10_000)) }
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `Nested arrays that each claim many items end with an error`() {
         onSmallStack {
             #expect(throws: Plist.Error.self) { try Plist.parse(claiming(levels: 500, items: 200_000)) }
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `512 nested binary arrays are read and used`() {
         onSmallStack {
             #expect(throws: Never.self) { use(try Plist.parse(chain(levels: 512))) }
@@ -162,7 +163,7 @@ struct `Plist Cost Tests` {
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `512 nested text arrays and dictionaries are read and used`() {
         onSmallStack {
             for (open, close) in [("(", ")"), ("{a=", ";}")] {
@@ -175,7 +176,7 @@ struct `Plist Cost Tests` {
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `512 nested XML arrays and dictionaries are read and used`() {
         onSmallStack {
             for (open, close) in [("<array>", "</array>"), ("<dict><key>a</key>", "</dict>")] {
@@ -188,7 +189,7 @@ struct `Plist Cost Tests` {
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `Objects Foundation shares are read`() throws {
         let long = String(repeating: "shared ", count: 500)
         let item: [String: Any] = ["name": long, "data": Data(repeating: 7, count: 2_000), "count": 12]
@@ -202,7 +203,7 @@ struct `Plist Cost Tests` {
         #expect(plist[499].name == Plist.string(long))
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `A long string held many times is read back as written`() throws {
         let plist = Plist.array([Plist](repeating: .string(String(repeating: "a", count: 10_000)), count: 1_000))
         #expect(try Plist.parse(plist.serialize(format: .binary)) == plist)

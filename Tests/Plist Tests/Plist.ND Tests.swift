@@ -1,4 +1,5 @@
 import Byte
+import Standard_Library_Extensions_Test_Support
 import Stream
 import Stream_Test_Support
 import Testing
@@ -25,7 +26,7 @@ private let examples: [(bytes: [Byte], message: Result<Plist, Plist.Error>)] = [
 enum `Plist.ND Tests` {}
 
 extension `Plist.ND Tests` {
-    @Suite(.timeLimit(.minutes(1)))
+    @Suite(.hang)
     struct Test {
 
         @Test
