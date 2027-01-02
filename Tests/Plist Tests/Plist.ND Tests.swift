@@ -9,7 +9,7 @@ import Testing
 private typealias Messages = Stream.Messages<Stream.Memory.Reader, Stream.Lines<Plist, Plist.Error>>
 
 private func bytes(_ text: String) -> [Byte] {
-    text.utf8.map { Byte(bitPattern: $0) }
+    [Byte](utf8: text)
 }
 
 private func list(_ value: Int) -> String {
