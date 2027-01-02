@@ -203,7 +203,7 @@ extension Plist.XML {
             guard let bytes = IETF.RFC.`4648`.Base64.decode(try text(of: element), strictness: .lenient) else {
                 throw .invalidBase64Data
             }
-            return .data(bytes.map(\.underlying))
+            return .data(bytes.map({ $0.underlying }))
 
         case "date":
             let written = try text(of: element)
@@ -270,10 +270,16 @@ extension Plist.XML {
             &+ dateTime.hour &* 3_600 &+ dateTime.minute &* 60 &+ dateTime.second
             &- dateTime.offset.seconds
         let nanoseconds = dateTime.nanoseconds
-        return
+        let seconds =
             Double(unixSeconds &- appleReferenceEpochOffset)
             + Double(nanoseconds) / 1_000_000_000
+        guard writable.contains(seconds) else {
+            throw .invalidDateFormat(text)
+        }
+        return seconds
     }
+
+    private static let writable: Range<Double> = -63_145_526_400..<252_423_993_600
 }
 
 extension Plist.XML {
@@ -366,7 +372,7 @@ extension Plist.XML {
 
         case .data(let bytes):
             let base64 = IETF.RFC.`4648`.Base64.encode(bytes.lazy.map(Byte.init(bitPattern:)), padding: .included)
-            let base64String = String(decoding: base64.lazy.map(\.underlying), as: UTF8.self)
+            let base64String = String(decoding: base64.lazy.map({ $0.underlying }), as: UTF8.self)
             return XML.element("data", text: base64String)
 
         case .date(let secondsSinceRef):
@@ -386,7 +392,7 @@ extension Plist.XML {
 
         let wholeSeconds = secondsSinceRef.rounded(.down)
         guard let whole = Int(exactly: wholeSeconds),
-            let fraction = Int(exactly: ((secondsSinceRef - wholeSeconds) * 1_000_000_000).rounded(.down))
+            let fraction = Int(exactly: ((secondsSinceRef - wholeSeconds) * 1_000_000_000).rounded())
         else { return nil }
         let shifted = whole.addingReportingOverflow(appleReferenceEpochOffset)
         guard !shifted.overflow else { return nil }

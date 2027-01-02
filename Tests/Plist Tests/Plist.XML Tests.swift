@@ -400,6 +400,29 @@ extension `Plist.XML Tests` {
             #expect(try Plist.parse(xml: "<date>\(written)</date>").date == seconds)
         }
 
+        @Test(arguments: [
+            "2001-02-02T00:09:59.51", "2001-01-01T00:00:00.1Z", "2001-01-12T13:46:40.123456789Z",
+            "2000-12-31T23:59:59.999999999Z", "2000-12-01T00:00:00.000000003Z", "2001-03-15T00:00:00.700000001Z",
+            "2001-06-02T00:09:59.999999999Z", "0001-06-02T00:09:59.5Z", "7825-01-02T01:04:05.25Z",
+        ])
+        func `a date that was read is written and reads back`(written: String) throws {
+            let read = try Plist.parse(xml: "<date>\(written)</date>")
+            #expect(try Plist.XML.parse(Plist.XML.serialize(read)) == read)
+        }
+
+        @Test(arguments: [
+            "0000-01-01T00:00:00+00:01", "9999-12-31T23:59:59-00:01", "9999-12-31T23:59:59.999999999Z",
+        ])
+        func `a date that cannot be written is refused`(written: String) {
+            #expect(throws: Plist.Error.invalidDateFormat(written)) { try Plist.parse(xml: "<date>\(written)</date>") }
+        }
+
+        @Test(arguments: ["0000-01-01T00:00:00Z", "9999-12-31T23:59:59Z"])
+        func `the first and the last date are written and read back`(written: String) throws {
+            let read = try Plist.parse(xml: "<date>\(written)</date>")
+            #expect(try Plist.XML.parse(Plist.XML.serialize(read)) == read)
+        }
+
         @Test
         func `a date is written to the second below it`() throws {
             #expect(try Plist.date(secondsSinceReferenceDate: 97_445).serialize.xml().contains("<date>2001-01-02T03:04:05Z</date>"))
