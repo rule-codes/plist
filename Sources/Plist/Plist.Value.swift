@@ -108,7 +108,7 @@ extension Plist.Value {
                 for element in value {
                     hasher.combine(element.key)
                 }
-                pending.append(contentsOf: value.reversed().lazy.map(\.value))
+                pending.append(contentsOf: value.reversed().lazy.map({ $0.value }))
 
             case .null:
                 hasher.combine(8)

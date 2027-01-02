@@ -53,7 +53,7 @@ extension Plist {
 
     @inlinable
     public static func array(_ elements: [Plist]) -> Plist {
-        Plist(.array(elements.map(\.raw)))
+        Plist(.array(elements.map({ $0.raw })))
     }
 
     @inlinable
