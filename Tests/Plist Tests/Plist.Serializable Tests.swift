@@ -1,4 +1,5 @@
 import Plist
+import Plist_Test_Support
 import Testing
 
 @Suite
@@ -111,5 +112,15 @@ struct `Plist.Serializable Tests` {
         #expect(throws: Plist.Error.unsupportedVersion("02")) {
             try Plist.parse(Array("bplist02".utf8) + Array(repeating: 0, count: 32))
         }
+    }
+
+    @Test
+    func `a value reads back from its own property list`() throws {
+        #expect(try Plist.Laws.identity("Ada"))
+        #expect(try Plist.Laws.identity(Int64.min))
+        #expect(try Plist.Laws.identity(UInt32.max))
+        #expect(try Plist.Laws.identity(Theme.light))
+        #expect(try Plist.Laws.identity([Int]?.some([1, 2])))
+        #expect(try Plist.Laws.identity(["a": 0.5]))
     }
 }

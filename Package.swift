@@ -14,6 +14,7 @@ let package = Package(
     products: [
         .library(name: "Plist", targets: ["Plist"]),
         .library(name: "Plist Foundation Integration", targets: ["Plist Foundation Integration"]),
+        .library(name: "Plist Test Support", targets: ["Plist Test Support"]),
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
@@ -46,10 +47,16 @@ let package = Package(
                 .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions"),
             ]
         ),
+        .target(
+            name: "Plist Test Support",
+            dependencies: [.target(name: "Plist")],
+            path: "Tests/Support"
+        ),
         .testTarget(
             name: "Plist Tests",
             dependencies: [
                 .target(name: "Plist"),
+                .target(name: "Plist Test Support"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "XML", package: "xml"),
                 .product(name: "Random", package: "random"),
